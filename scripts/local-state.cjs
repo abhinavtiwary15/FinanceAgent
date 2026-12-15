@@ -9,6 +9,7 @@ const layout = [
   ['local-imports/imports.sqlite', 'DECISIONFORGE_IMPORT_DIR'],
   ['local-reviews/reviews.sqlite', 'DECISIONFORGE_REVIEW_DIR'],
   ['client_registry.json'],
+  ['office-identity.sqlite'],
 ];
 const format = 1;
 
@@ -111,6 +112,15 @@ async function restoreLocalState(backupDirectory, destination, now = new Date())
           holdRecoveredActions(db, now.valueOf());
           verifyDatabase(db);
         }
+        if (entry.path === 'office-identity.sqlite') {
+          db.exec('UPDATE office_users SET token_sha256 = NULL');
+          for (const table of ['office_devices', 'office_device_invites']) {
+            if (db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) {
+              db.exec('DELETE FROM ' + table);
+            }
+          }
+          verifyDatabase(db);
+        }
       } finally { db.close(); }
     } else JSON.parse(await readFile(target, 'utf8'));
   }
@@ -136,4 +146,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { backupLocalState, restoreLocalState };
+module.exports = { backupLocalState, restoreLocalState, localStateFiles: Object.freeze(layout.map(([name]) => name)) };

@@ -21,16 +21,108 @@ jobs:
           cache: pip
           cache-dependency-path: pipeline/requirements.txt
       - run: npm ci
-      - run: python -m pip install -r pipeline/requirements.txt xlwt
+      - run: python -m pip install -r pipeline/requirements.txt xlwt pip-audit
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+      - run: npm run contract:check
       - run: npm test
+      - run: npm run eval:ai -- --provider local
       - run: npm run test:pilot
       - run: npm run test:browser
         env:
           CHROME_PATH: /usr/bin/google-chrome
+      - run: node --test tests/e2e/office-network.test.cjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+          FINAGENT_TEST_OFFICE_BROWSER: '1'
       - run: npm run test:demo
         env:
           CHROME_PATH: /usr/bin/google-chrome
+      - run: npm run demo:agent -- --smoke
       - run: npm audit --audit-level=moderate
+      - run: python -m pip_audit -r pipeline/requirements.txt
+
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: python -m pip install -r pipeline/requirements.txt
+      - run: npm run build
+      - run: npm run test:desktop
+      - name: Build and exercise the Windows staff installer
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.7.1 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./desktop/package-windows.ps1 -Preview
+          $installer = Get-ChildItem dist-desktop -Filter 'FinAgentStaffPreview-Setup-*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Staff preview installer missing.' }
+          $target = Join-Path $env:RUNNER_TEMP 'FinAgentStaffPreview'
+          $setup = Start-Process -FilePath $installer.FullName -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$target`"") -WindowStyle Hidden -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Staff preview installation failed ($($setup.ExitCode))." }
+          $smoke = Start-Process -FilePath (Join-Path $target 'FinAgent.exe') -ArgumentList '--smoke' -WindowStyle Hidden -Wait -PassThru
+          if ($smoke.ExitCode -ne 0) { throw "Installed staff launcher failed ($($smoke.ExitCode))." }
+          $env:FINAGENT_TEST_STAFF_EXE = Join-Path $target 'FinAgent.exe'
+          node --test tests/e2e/office-network.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  office-host:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run build
+      - name: Build and exercise the standalone host archive
+        shell: pwsh
+        run: |
+          ./desktop/package-office-host.ps1
+          $archive = Get-ChildItem dist-desktop -Filter 'FinAgentOfficeHost-*.zip' | Select-Object -First 1
+          if (-not $archive) { throw 'Office host package missing.' }
+          $env:FINAGENT_TEST_HOST_BUNDLE = Join-Path $env:RUNNER_TEMP 'FinAgentOfficeHost'
+          Expand-Archive -LiteralPath $archive.FullName -DestinationPath $env:FINAGENT_TEST_HOST_BUNDLE
+          $env:FINAGENT_TEST_OFFICE_TASK = '1'
+          $env:FINAGENT_TEST_OFFICE_HANDOFF = '1'
+          node --test tests/e2e/office-network.test.cjs
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build container image
+        run: docker build -t finagent:ci .
+      - name: Verify non-root user and health endpoints
+        run: |
+          uid="$(docker run --rm --entrypoint id finagent:ci -u)"
+          if [ "$uid" = "0" ]; then
+            echo "Container unexpectedly runs as root (uid=0)"
+            exit 1
+          fi
+          docker run -d --name finagent-health -p 127.0.0.1:3001:3001 finagent:ci
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:3001/api/v1/health | grep -q '"status":"ok"' && curl -fsS http://127.0.0.1:3001/api/health | grep -q '"status":"ok"'; then
+              echo "Docker container health check passed (uid=$uid)"
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs finagent-health || true
+          exit 1
+      - name: Clean up container
+        if: always()
+        run: docker rm -f finagent-health || true

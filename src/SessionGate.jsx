@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { brand } from './brand.mjs';
-import BrandMark from './components/BrandMark.jsx';
-import { api, setAccessToken } from './api';
+import { brand } from './shared/brand.mjs';
+import BrandMark from './shared/BrandMark.jsx';
+import { api, setAccessToken } from './shared/api';
 
 const sessionKey = 'decisionforge_session_token';
 

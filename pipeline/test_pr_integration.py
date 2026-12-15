@@ -7,4 +7,4 @@ import subprocess
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parents[1]
-    raise SystemExit(subprocess.run(["node", "--test", "tests/phase3-import.test.cjs"], cwd=root).returncode)
+    raise SystemExit(subprocess.run(["node", "--test", "tests/ingest/import-workflow.test.cjs"], cwd=root).returncode)

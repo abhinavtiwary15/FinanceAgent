@@ -1,0 +1,26 @@
+# GSTR-2B amendments and credit/debit notes
+
+The fixtures and treatment below are synthetic and have not been reviewed by a CA. FinAgent reconciles statement evidence. Filing decisions stay with the CA.
+
+| Section | Official fields and meaning | FinAgent treatment |
+| --- | --- | --- |
+| B2BA | B2B invoice amendment. The reference identifies the original invoice. The document detail gives the revised invoice number/date and amounts. The summary gives amended minus original tax. [GSTR-2B FAQ, question 8](https://tutorial.gst.gov.in/userguide/returns/FAQ_gstr2b.htm) · [GSTR-1 user guide, table 9A](https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm) | Use revised document detail to replace the original in the same recipient, supplier and GSTR-2B return period when there is one unambiguous match. Retain the original source row and link its ID to the amendment. Keep the original invoice key for matching to books. |
+| CDNR | B2B credit/debit note. Note number/date identify a separate document. Note type distinguishes credit from debit. The detail gives taxable value and tax heads. GSTR-2B separates debit-note availability and credit-note reductions by eligibility. [GSTR-2B user guide, All Tables](https://tutorial.gst.gov.in/userguide/returns/Manual_gstr2b.htm) · [GSTR-2B FAQ](https://tutorial.gst.gov.in/userguide/returns/FAQ_gstr2b.htm) · [GSTR-1 user guide, table 9B](https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm) | Record an eligible credit as negative and an eligible debit as positive, in integer paise, separately from case exposure. This release requires explicit, unique same-period invoice allocation to establish scope and a reversal ceiling. Repeated note numbers in one statement scope are quarantined even if the dates differ. The GST Portal treats note numbers as unique for a financial year. The local check covers the statement being reconciled. |
+| CDNRA | B2B note amendment. Original note number and date/financial year locate the original; the revised detail contains number/date, note type and amounts. Summary tax shows the delta. [GSTR-2B FAQ, question 8](https://tutorial.gst.gov.in/userguide/returns/FAQ_gstr2b.htm) · [GSTR-1 user guide, table 9C](https://tutorial.gst.gov.in/userguide/returns/Creation_of_Outward_Supplies_Return_in_GSTR-1.htm) | Replace a uniquely matched same-period original note, retaining its source link and invoice allocation. A change in note type or invoice allocation requires review. |
+
+The [GST Portal IMS guide](https://tutorial.gst.gov.in/userguide/returns/Manual_IMS_Dashboard.htm) says same-period originals and amendments use the amended record for 2B calculation. It gives separate acceptance and filing requirements for different periods. The [IMS revision advisory](https://tutorial.gst.gov.in/downloads/news/revised_advisory_on_ims.pdf) covers reversal scenarios involving previously reversed credit and partial availability.
+
+## Input profile
+
+Only document detail is in scope. The Portal guidance defines field meaning. The synthetic JSON mapping uses `B2BA` supplier `inv` records and `CDNR`/`CDNRA` supplier `nt` records under the existing JSON roots. `oinum`/`oidt` and `ontnum`/`ontdt` refer to original documents. The explicit invoice allocation uses `original_invoice_number` and `original_invoice_date`. `inum`/`idt` and `ntnum`/`ntdt` represent revised or current details. `ntty` is C or D. Accept exact unsigned magnitudes through two decimal places and apply the sign using note type. Retain unrelated B2B processing and disclose unrecognized section profiles and Excel adjustment rows as skipped. Missing allocation, contradictory eligibility, excess reversal and ambiguous matching remain excluded and are disclosed separately as quarantined.
+
+## OPEN QUESTIONS FOR A CA
+
+- How should the firm reconcile an amendment or note appearing in a later GSTR-2B, including prior IMS actions and GSTR-3B filing history?
+- What evidence establishes allocation for a note with no invoice reference, several invoices, renamed invoice identities, or conflicting dates?
+- What is the approved treatment for previously reversed ITC, partial eligibility, reverse-charge entries, cess and a credit above remaining eligible ITC?
+- How should the firm review chains, conflicting versions, repeated note numbers and changes to a note's type or invoice allocation?
+- Which official export versions, including Excel column layouts, provide stable document detail and eligibility fields? The synthetic aliases need validation against sanitized exports.
+- Should a same-period `B2BA` amendment that changes the invoice number still supersede and match against books under the original invoice number, or remain quarantined for manual review (`pipeline/gstr2b_adjustments.py:96-97`)?
+- When a `B2BA` amendment changes `invoice_date` without changing `invoice_number`, should same-period notes allocate against `original_document_date` or the revised `invoice_date` (`pipeline/gstr2b_adjustments.py:114-115`, `pipeline/bigquery_views.sql:85`)?
+- Should eligible GSTR-2B debit notes and credit notes be paired against Purchase Register notes to flag missing or mismatched book entries rather than remaining excluded from case exposure (`pipeline/risk_scorer.py:249-263`)?

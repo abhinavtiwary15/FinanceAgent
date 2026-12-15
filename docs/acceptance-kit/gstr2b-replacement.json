@@ -1,0 +1,40 @@
+{
+  "data": {
+    "gstin": "29AAAAA0000A1Z5",
+    "rtnprd": "032026",
+    "docdata": {
+      "b2b": [
+        {
+          "ctin": "27AABCU9603R1ZM",
+          "trdnm": "Synthetic Horizon Logistics Pvt Ltd",
+          "inv": [
+            {
+              "inum": "INV-ACC-001",
+              "dt": "10/03/2026",
+              "txval": 10000.00,
+              "cgst": 0.00,
+              "sgst": 0.00,
+              "igst": 1800.00,
+              "itc_avl": "Y"
+            }
+          ]
+        },
+        {
+          "ctin": "29AABCT1332L1Z4",
+          "trdnm": "Synthetic Kaveri Components LLP",
+          "inv": [
+            {
+              "inum": "INV-ACC-002",
+              "dt": "15/03/2026",
+              "txval": 20000.00,
+              "cgst": 1800.00,
+              "sgst": 1800.00,
+              "igst": 0.00,
+              "itc_avl": "Y"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

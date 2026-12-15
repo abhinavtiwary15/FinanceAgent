@@ -101,6 +101,13 @@ def main():
     if args.seed is not None:
         random.seed(args.seed)
 
+    id_random = random.Random(args.seed) if args.seed is not None else None
+
+    def next_id():
+        if id_random is None:
+            return str(uuid.uuid4())
+        return str(uuid.UUID(int=id_random.getrandbits(128), version=4))
+
     print(f"Generating synthetic datasets with base count = {count} (Seed: {args.seed})...")
 
     # 1. Generate client pool (~20 clients)
@@ -165,7 +172,7 @@ def main():
         vendor = random.choice(vendors)
         
         # Invoicing details
-        invoice_id = str(uuid.uuid4())
+        invoice_id = next_id()
         invoice_num = generate_invoice_number()
         
         # Generate random date in 2026
@@ -202,7 +209,7 @@ def main():
 
             # Add to GSTR-2B
             gstr2b_records.append({
-                "gstr2b_id": str(uuid.uuid4()), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
+                "gstr2b_id": next_id(), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
                 "invoice_date": invoice_date, "taxable_value": taxable_2b, "cgst": cgst_2b, "sgst": sgst_2b, "igst": igst_2b,
                 "itc_available": total_itc_2b, "filing_period": base_filing_period
             })
@@ -222,7 +229,7 @@ def main():
 
             # Add to GSTR-2B
             gstr2b_records.append({
-                "gstr2b_id": str(uuid.uuid4()), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
+                "gstr2b_id": next_id(), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
                 "invoice_date": invoice_date, "taxable_value": taxable_value, "cgst": cgst, "sgst": sgst, "igst": igst,
                 "itc_available": total_itc, "filing_period": adjusted_period
             })
@@ -252,7 +259,7 @@ def main():
 
             # Add to GSTR-2B
             gstr2b_records.append({
-                "gstr2b_id": str(uuid.uuid4()), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
+                "gstr2b_id": next_id(), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
                 "invoice_date": invoice_date, "taxable_value": taxable_2b, "cgst": cgst_2b, "sgst": sgst_2b, "igst": igst_2b,
                 "itc_available": total_itc_2b, "filing_period": base_filing_period
             })
@@ -262,7 +269,7 @@ def main():
             # Generates an extra unmatched GSTR-2B entry (not present in Purchase Register)
             # Create a separate GSTR-2B record
             gstr2b_records.append({
-                "gstr2b_id": str(uuid.uuid4()), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
+                "gstr2b_id": next_id(), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
                 "invoice_date": invoice_date, "taxable_value": taxable_value, "cgst": cgst, "sgst": sgst, "igst": igst,
                 "itc_available": total_itc, "filing_period": base_filing_period
             })
@@ -279,14 +286,14 @@ def main():
             
             # Add second (duplicate) record with new invoice_id but same details
             purchase_register.append({
-                "invoice_id": str(uuid.uuid4()), "vendor_gstin": vendor["gstin"], "vendor_name": vendor["name"],
+                "invoice_id": next_id(), "vendor_gstin": vendor["gstin"], "vendor_name": vendor["name"],
                 "invoice_date": invoice_date, "invoice_number": invoice_num, "taxable_value": taxable_value,
                 "cgst": cgst, "sgst": sgst, "igst": igst, "total_itc_claimed": total_itc, "client_gstin": client["gstin"]
             })
 
             # The GSTR-2B correctly contains only one entry
             gstr2b_records.append({
-                "gstr2b_id": str(uuid.uuid4()), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
+                "gstr2b_id": next_id(), "recipient_gstin": client["gstin"], "vendor_gstin": vendor["gstin"], "invoice_number": invoice_num,
                 "invoice_date": invoice_date, "taxable_value": taxable_value, "cgst": cgst, "sgst": sgst, "igst": igst,
                 "itc_available": total_itc, "filing_period": base_filing_period
             })
@@ -304,14 +311,14 @@ def main():
 
     pr_fields = ["invoice_id", "vendor_gstin", "vendor_name", "invoice_date", "invoice_number", "taxable_value", "cgst", "sgst", "igst", "total_itc_claimed", "client_gstin", "source_row_number"]
     with open(pr_file_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=pr_fields)
+        writer = csv.DictWriter(f, fieldnames=pr_fields, lineterminator="\n")
         writer.writeheader()
         writer.writerows(purchase_register)
 
     # Write GSTR-2B CSV
     gstr2b_fields = ["gstr2b_id", "vendor_gstin", "invoice_number", "invoice_date", "taxable_value", "cgst", "sgst", "igst", "itc_available", "filing_period", "recipient_gstin", "source_row_number"]
     with open(gstr2b_file_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=gstr2b_fields)
+        writer = csv.DictWriter(f, fieldnames=gstr2b_fields, lineterminator="\n")
         writer.writeheader()
         writer.writerows(gstr2b_records)
 

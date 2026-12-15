@@ -1,0 +1,91 @@
+{
+  "synthetic": true,
+  "reviewed": false,
+  "gstin": "29AAAAA0000A1Z5",
+  "fp": "032026",
+  "b2ba": [
+    {
+      "ctin": "07AAAAA0000A1Z5",
+      "inv": [
+        {
+          "inum": "TARGET",
+          "idt": "2026-03-10",
+          "oinum": "TARGET",
+          "oidt": "2026-03-10",
+          "txval": "2200.10",
+          "iamt": "396.02",
+          "itc_avl": "Y"
+        }
+      ]
+    }
+  ],
+  "b2b": [
+    {
+      "ctin": "07AAAAA0000A1Z5",
+      "inv": [
+        {
+          "inum": "TARGET",
+          "idt": "2026-03-10",
+          "txval": 1000,
+          "itc_available": 180
+        }
+      ]
+    }
+  ],
+  "cdnr": [
+    {
+      "ctin": "07AAAAA0000A1Z5",
+      "nt": [
+        {
+          "ntnum": "CN-A",
+          "ntdt": "2026-03-12",
+          "ntty": "C",
+          "original_invoice_number": "TARGET",
+          "original_invoice_date": "2026-03-10",
+          "txval": "10.11",
+          "iamt": "1.82",
+          "itc_avl": "Y"
+        },
+        {
+          "ntnum": "DN-A",
+          "ntdt": "2026-03-12",
+          "ntty": "D",
+          "original_invoice_number": "TARGET",
+          "original_invoice_date": "2026-03-10",
+          "txval": "30.06",
+          "iamt": "5.41",
+          "itc_avl": "Y"
+        },
+        {
+          "ntnum": "CN-FOR-REVIEW",
+          "ntdt": "2026-03-12",
+          "ntty": "C",
+          "original_invoice_number": "UNKNOWN",
+          "original_invoice_date": "2026-03-10",
+          "txval": "30.06",
+          "iamt": "5.41",
+          "itc_avl": "Y"
+        }
+      ]
+    }
+  ],
+  "cdnra": [
+    {
+      "ctin": "07AAAAA0000A1Z5",
+      "nt": [
+        {
+          "ntnum": "CN-A-REVISED",
+          "ntdt": "2026-03-13",
+          "ontnum": "CN-A",
+          "ontdt": "2026-03-12",
+          "ntty": "C",
+          "original_invoice_number": "TARGET",
+          "original_invoice_date": "2026-03-10",
+          "txval": "20.13",
+          "iamt": "3.62",
+          "itc_avl": "Y"
+        }
+      ]
+    }
+  ]
+}

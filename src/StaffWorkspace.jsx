@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import App from './App.jsx';
-import { AppDataProvider } from './AppDataContext.jsx';
+import { AppDataProvider } from './shared/AppDataContext.jsx';
 import SessionGate from './SessionGate.jsx';
 
 export default function StaffWorkspace() {

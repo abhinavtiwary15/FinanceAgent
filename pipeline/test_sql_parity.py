@@ -12,6 +12,7 @@ COMPARE = (
     "reconciliation_id", "occurrence_index", "client_gstin", "vendor_gstin", "invoice_number",
     "invoice_id", "gstr2b_id", "flag_type", "mismatch_type", "risk_label", "dup_count", "itc_at_risk",
     "taxable_diff", "tax_diff", "itc_variance", "is_credit_adjustment", "pr_adjustment_itc", "b_adjustment_itc",
+    "document_section", "original_gstr2b_id", "adjustment_itc_paise",
 )
 
 
@@ -25,7 +26,9 @@ def assert_sql_parity(purchase, statement):
             result = expected[row["reconciliation_id"]]
             for field in COMPARE:
                 value = getattr(result, field)
-                if isinstance(value, float):
+                if field == "b_adjustment_itc" and isinstance(value, str):
+                    assert row[field] == pytest.approx(float(value), abs=1e-7), (field, result)
+                elif isinstance(value, float):
                     # SQLite stores REAL. BigQuery NUMERIC and Python Decimal
                     # perform the comparison before rounding for display.
                     assert row[field] == pytest.approx(value, abs=1e-7), (field, result)
@@ -71,7 +74,7 @@ def test_500_row_dataset_sql_parity(with_recipient_fixture):
 
 
 def test_canonical_views_provide_api_columns():
-    contract_file = ROOT / "server" / "view-contract.json"
+    contract_file = ROOT / "server" / "config" / "view-contract.json"
     contract = json.loads(contract_file.read_text(encoding="utf-8"))
     with closing(open_views([], [])) as db:
         for view, required in contract.items():

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Join a FinAgent office</title>
+  <link rel="stylesheet" href="launcher.css">
+  <script defer src="launcher.js"></script>
+</head>
+<body>
+  <main>
+    <p class="brand">FinAgent Office</p>
+    <h1>Join your office</h1>
+    <p>Get the office address and certificate fingerprint from your administrator. You’ll enter the one-time pairing code on the next screen.</p>
+    <form>
+      <label for="office-address">Office address</label>
+      <input id="office-address" type="url" inputmode="url" maxlength="100" placeholder="https://192.168.1.25:3443" required>
+      <label for="office-pin">SHA-256 certificate fingerprint</label>
+      <input id="office-pin" type="text" maxlength="95" spellcheck="false" autocomplete="off" required>
+      <p id="office-error" role="alert" hidden></p>
+      <button type="submit">Connect to office</button>
+    </form>
+  </main>
+</body>
+</html>

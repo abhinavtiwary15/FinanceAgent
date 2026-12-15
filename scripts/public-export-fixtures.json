@@ -1,0 +1,18 @@
+{
+  "generator": "pipeline/generate_synthetic_data.py",
+  "python": "3.12",
+  "seed": 42,
+  "scale": 50000,
+  "files": {
+    "purchase_register_50000.csv": {
+      "rows": 49515,
+      "bytes": 7287364,
+      "sha256": "06ff364d3160e479ab5ba5362a8d1feeaca7c509257ae41311dc7c7fab6b765d"
+    },
+    "gstr2b_50000.csv": {
+      "rows": 44914,
+      "bytes": 6170048,
+      "sha256": "db5922cb831509de0dd17c1e7923c500050ec8b7bbd87d2406c292ee67bc6d5c"
+    }
+  }
+}

@@ -1,0 +1,65 @@
+/* Surface and contrast tokens for the workspace and Documentation Centre. */
+:root {
+  --df-inverse: #F5F2EB;
+  --df-shell-ink: #191C1A;
+  --df-action: #244D43;
+  --df-action-hover: #326255;
+  --df-action-text: #FCFBF8;
+  --df-field-line: #A1AB9E;
+  --df-raised: #F7F6F0;
+}
+
+html[data-theme="dark"] :is(.df-signin, .df-docs, .df-bootstrap, .public-page) {
+  color-scheme: dark;
+  --color-ink: #F1EEE7;
+  --color-paper: #191D1A;
+  --color-soft-paper: #222723;
+  --color-accent-ink: #A5D5BF;
+  --color-brass: var(--color-accent-ink);
+  --color-brass-hover: #3D5D4E;
+  --color-action-wash: #354F43;
+  --color-action-hover: #3D5D4E;
+  --color-danger-ink: #F3A79A;
+  --color-vermillion: var(--color-danger-ink);
+  --color-series: #7DB39F;
+  --color-series-secondary: #A4ACA3;
+  --df-muted: #BBC5B9;
+  --df-line: #3E4840;
+  --df-control-line: #768579;
+  --df-hover: #343F36;
+  --df-success: #A8D9B8;
+  --df-success-bg: #2A4134;
+  --df-warning: #F1CB90;
+  --df-warning-bg: #403323;
+  --df-error-bg: #442E2A;
+  --df-error: var(--color-danger-ink);
+  --df-focus: var(--color-accent-ink);
+  --df-action: #345F51;
+  --df-action-hover: #426D5D;
+  --df-field-line: #718074;
+  --df-raised: #282E29;
+}
+
+.df-bootstrap { min-height: 100dvh; color: var(--color-ink); background: var(--color-paper); }
+.df-shell, .df-docs { accent-color: var(--color-accent-ink); }
+.df-signin-identity .df-brand-mark { background: var(--df-shell-ink); }
+.df-signin-identity .df-brand-mark::before { background: var(--df-inverse); }
+.df-shell :is(.df-button-primary, .ws-dark), .df-docs .df-button-primary {
+  background: var(--df-action);
+  color: var(--df-action-text);
+  border-color: var(--df-action);
+}
+.df-shell :is(.df-button-primary, .ws-dark):hover:not(:disabled), .df-docs .df-button-primary:hover {
+  background: var(--df-action-hover);
+}
+.df-shell :is(.label-caps, .body-secondary) { color: var(--df-muted) !important; }
+.df-shell .btn-outline-hover:hover { background: var(--df-row-hover) !important; }
+.df-shell .bg-ink-5 { background: var(--df-raised) !important; }
+.df-shell .df-skeleton { background: var(--df-skeleton-fill); }
+@keyframes df-skeleton-pulse { 50% { background-color: var(--df-skeleton-pulse); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(.df-shell, .df-docs) :is(.df-button, .df-icon-button, .ws-table-action) {
+    transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+  }
+}

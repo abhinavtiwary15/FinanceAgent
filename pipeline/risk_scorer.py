@@ -8,8 +8,10 @@ import re
 
 try:
     from .validators import validate_gstin
+    from .gstr2b_adjustments import resolve_adjustments, rupees
 except ImportError:
     from validators import validate_gstin
+    from gstr2b_adjustments import resolve_adjustments, rupees
 
 AMOUNT_TOLERANCE = Decimal("100")
 ITC_CRITICAL_THRESHOLD = Decimal("50000")
@@ -46,7 +48,10 @@ class ReconciliationResult:
     gstin_source: str | None = None
     is_credit_adjustment: bool = False
     pr_adjustment_itc: float | None = None
-    b_adjustment_itc: float | None = None
+    b_adjustment_itc: float | str | None = None
+    document_section: str | None = None
+    original_gstr2b_id: str | None = None
+    adjustment_itc_paise: int | None = None
 
 
 def normalize(value):
@@ -219,6 +224,8 @@ def score_invoice(pr_row, gstr2b_row, dup_count=1, *, occurrence_index=1):
         is_credit_adjustment=credit,
         pr_adjustment_itc=float(pi) if credit and pr_credit and pi is not None else None,
         b_adjustment_itc=float(bi) if credit and b_credit and bi is not None else None,
+        document_section=(gstr2b_row or {}).get("document_section"),
+        original_gstr2b_id=(gstr2b_row or {}).get("original_gstr2b_id"),
     )
 
 
@@ -236,8 +243,24 @@ def build_dup_map(pr_rows):
 def score_dataset(pr_rows, gstr2b_rows):
     """Pair only the first PR and 2B occurrences for each valid recipient/vendor/invoice."""
     purchase = _group(pr_rows, "client_gstin")
-    statement = _group(gstr2b_rows, "recipient_gstin")
+    active, adjustments = resolve_adjustments(gstr2b_rows)
+    statement = _group(active, "recipient_gstin")
     results = []
+    for row, reason, original, signed_paise in adjustments:
+        key = identity(row, "recipient_gstin")
+        client, vendor, invoice = key
+        results.append(ReconciliationResult(
+            invoice, vendor, client, None, 0, None,
+            reason or "Statement credit/debit note excluded from exposure.",
+            reconciliation_id(key, None, row), 1, None, row.get("gstr2b_id"),
+            flag_type="QUARANTINED_ADJUSTMENT" if reason else None,
+            validation_error=reason, gstin_source="gstr2b" if reason else None,
+            is_credit_adjustment=reason is None,
+            b_adjustment_itc=rupees(signed_paise) if signed_paise is not None else None,
+            document_section=row["document_section"],
+            original_gstr2b_id=original.get("gstr2b_id") if original else None,
+            adjustment_itc_paise=signed_paise,
+        ))
     for key in dict.fromkeys([*purchase, *statement]):
         pr_group = sorted(purchase[key], key=lambda row: (not _valid_amounts(row, "total_itc_claimed"), *_source_order(row, "invoice_id")))
         b_group = sorted(statement[key], key=lambda row: (not _valid_amounts(row, "itc_available"), *_source_order(row, "gstr2b_id")))

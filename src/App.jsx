@@ -1,21 +1,21 @@
-import './workspace.css';
+import './shared/workspace.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from './api';
-import { pageHash, parseRoute } from './routes.mjs';
-import { useAppData } from './AppDataContext';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import AppShell from './components/AppShell';
-import DashboardOverview from './pages/DashboardOverview';
-import RiskAnalysis from './pages/RiskAnalysis';
-import InvoiceDetail from './pages/InvoiceDetail';
-import ReconciliationLedger from './pages/ReconciliationLedger';
-import MismatchDetection from './pages/MismatchDetection';
-import VendorManagement from './pages/VendorManagement';
-import ReportsAnalytics from './pages/ReportsAnalytics';
-import PurchaseRegisterUpload from './pages/PurchaseRegisterUpload';
-import FirmCloseBoard from './pages/FirmCloseBoard';
-import ImportExceptions from './pages/ImportExceptions';
-import AgentSandbox from './components/AgentSandbox';
+import { api } from './shared/api';
+import { pageHash, parseRoute } from './shared/routes.mjs';
+import { useAppData } from './shared/AppDataContext';
+import { ErrorBoundary } from './shared/ErrorBoundary';
+import AppShell from './shared/AppShell';
+import DashboardOverview from './features/reconciliation/DashboardOverview';
+import RiskAnalysis from './features/reconciliation/RiskAnalysis';
+import InvoiceDetail from './features/cases/InvoiceDetail';
+import ReconciliationLedger from './features/reconciliation/ReconciliationLedger';
+import MismatchDetection from './features/reconciliation/MismatchDetection';
+import VendorManagement from './features/vendors/VendorManagement';
+import ReportsAnalytics from './features/reports/ReportsAnalytics';
+import PurchaseRegisterUpload from './features/imports/PurchaseRegisterUpload';
+import FirmCloseBoard from './features/close/FirmCloseBoard';
+import ImportExceptions from './features/imports/ImportExceptions';
+import AgentSandbox from './features/cases/AgentSandbox';
 
 export default function App({ signOut }) {
   const { source, sourceError, session } = useAppData();

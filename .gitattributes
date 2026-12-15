@@ -1,0 +1,4 @@
+docs/acceptance-kit/* -text
+agents/chat/** text eol=lf
+agents/tasks/** text eol=lf
+agents/evidence/** text eol=lf

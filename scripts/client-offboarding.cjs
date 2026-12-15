@@ -3,8 +3,8 @@ const { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } = require('node:fs/p
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { restoreLocalState } = require('./local-state.cjs');
-const { GSTIN } = require('../server/read-contract');
-const { knownCaseEventTrigger } = require('../server/case-events');
+const { GSTIN } = require('../server/middleware/read-cache');
+const { knownCaseEventTrigger } = require('../server/services/case-events');
 
 const clientScope = 'tenant = ? AND client_gstin = ?';
 const importScope = 'tenant = ? AND client = ?';
@@ -19,10 +19,11 @@ const deletionOrder = {
     ['case_agent_waits', caseMembers], ['case_agent_runs', caseMembers], ['case_signoffs', caseMembers], ['case_evidence', caseMembers],
     ['case_events', caseMembers],
     ['close_handoffs', caseMembers + ' OR ' + closeMembers, 2],
-    ['close_packs', closeMembers], ['client_intake_requests', closeMembers], ['close_assignments', closeMembers],
+    ['close_packs', closeMembers], ['close_gstr3b_checks', closeMembers], ['client_intake_requests', closeMembers], ['close_assignments', closeMembers],
     ['firm_memory_versions', clientScope], ['cases', clientScope], ['close_periods', clientScope],
   ],
   'local-imports/imports.sqlite': [
+    ['import_source_documents', importMembers],
     ['reconciliation_results', importMembers], ['intake_receipts', importMembers], ['intake_documents', importScope],
     ['mapping_approvals', importScope], ['mappings', importScope], ['imports', importScope],
   ],
@@ -92,6 +93,16 @@ function registryShared(staging, manifest, tenant, gstin) {
   });
 }
 
+function removeOfficeClient(file, tenant, gstin) {
+  const db = new DatabaseSync(file);
+  try {
+    return db.prepare(`UPDATE office_users SET clients = (
+      SELECT json_group_array(value) FROM json_each(office_users.clients) WHERE value <> ?
+    ) WHERE tenant = ? AND EXISTS (SELECT 1 FROM json_each(office_users.clients) WHERE value = ?)`)
+      .run(gstin, tenant, gstin).changes;
+  } finally { db.close(); }
+}
+
 async function offboardClient(archive, destination, tenant, gstin) {
   if (typeof tenant !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(tenant) || typeof gstin !== 'string' || !GSTIN.test(gstin)) {
     throw new Error('Provide an exact firm ID and an uppercase client GSTIN.');
@@ -118,6 +129,8 @@ async function offboardClient(archive, destination, tenant, gstin) {
           (entry.tenant ? entry.tenant !== tenant : retainedSharedRegistry || !observedScope));
         counts.client_registry = original.length - kept.length;
         await writeFile(file, JSON.stringify(kept, null, 2) + '\n');
+      } else if (relative === 'office-identity.sqlite') {
+        counts.office_client_assignments = removeOfficeClient(file, tenant, gstin);
       } else applyDatabase(file, relative, tenant, gstin, counts);
     }
     if (!Object.values(counts).some(Boolean)) throw new Error('No matching local records were found.');

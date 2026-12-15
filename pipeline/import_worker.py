@@ -33,13 +33,17 @@ def reconcile_records(data):
 def run(action, filename):
     if action == "workbook":
         return read_workbook_table(filename)
+    if action == "tally":
+        from pipeline.ingest_tally import read_tally_purchase_table
+        return read_tally_purchase_table(filename)
     if action == "gstr2b":
         summary = {}
         reader = ingest_json if filename.lower().endswith(".json") else ingest_excel
         records, flags = reader(filename, summary=summary)
         return {"records": records, "flagged_records": flags, "section_summary": summary, "issues": [
             {"row": row["source_row_number"], "invoice_number": row["invoice_number"],
-             "field": "itc_available" if row["flag_type"] == "INVALID_ITC" else "vendor_gstin", "problem": row["flag_detail"]} for row in flags
+             "field": {"INVALID_ITC": "itc_available", "QUARANTINED_ADJUSTMENT": "document_section"}.get(row["flag_type"], "vendor_gstin"),
+             "problem": row["flag_detail"]} for row in flags
         ]}
     if action == "reconcile":
         with open(filename, encoding="utf-8") as stream:

@@ -1,0 +1,549 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Gstin": {
+      "type": "string",
+      "pattern": "^(0[1-9]|[12][0-9]|3[0-7])[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$",
+      "description": "15-character uppercase Indian GSTIN"
+    },
+    "LooseGstin": {
+      "type": "string",
+      "pattern": "^\\s*(0[1-9]|[12][0-9]|3[0-7])[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]\\s*$",
+      "description": "15-character GSTIN accepting surrounding whitespace and case prior to normalization"
+    },
+    "FilingPeriod": {
+      "type": "string",
+      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+      "description": "Monthly filing period formatted as YYYY-MM"
+    },
+    "Hex64": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "Uuid": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[0-9a-f]{12}$"
+    },
+    "RiskLabel": {
+      "type": "string",
+      "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE"]
+    },
+    "MismatchType": {
+      "type": "string",
+      "enum": [
+        "CLEAN_MATCH",
+        "TIMING_DIFFERENCE",
+        "MISSING_IN_2B",
+        "MISSING_IN_REGISTER",
+        "AMOUNT_MISMATCH",
+        "DUPLICATE_CLAIM"
+      ]
+    },
+    "DataSource": {
+      "type": "string",
+      "enum": ["bigquery", "local"]
+    },
+    "ReviewStatus": {
+      "type": "string",
+      "enum": ["open", "accepted", "escalated"]
+    },
+    "ExportType": {
+      "type": "string",
+      "enum": ["ledger", "detailed", "summary", "quality", "compliance"]
+    },
+    "IntakeKind": {
+      "type": "string",
+      "enum": ["pr", "gstr2b"]
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": { "type": "string" },
+        "code": { "type": "string" },
+        "request_id": { "type": "string" }
+      }
+    },
+    "HealthResponse": {
+      "type": "object",
+      "required": ["status", "auth_mode", "bigquery_available", "imports_enabled"],
+      "properties": {
+        "status": { "type": "string" },
+        "auth_mode": { "type": "string", "enum": ["token", "open", "office"] },
+        "bigquery_available": { "type": "boolean" },
+        "imports_enabled": { "type": "boolean" }
+      }
+    },
+    "SessionResponse": {
+      "type": "object",
+      "required": ["mode", "demo_mode", "tenant", "clients", "named_firm", "can_approve_mappings", "can_manage_ai_policy", "bigquery_available", "imports_enabled"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["token", "open", "office"] },
+        "demo_mode": { "type": "boolean" },
+        "tenant": { "type": "string" },
+        "user_id": { "type": ["string", "null"] },
+        "clients": { "type": "array", "items": { "type": "string" } },
+        "named_firm": { "type": "boolean" },
+        "demo_banner": { "type": "string" },
+        "agent_sandbox": { "type": "boolean" },
+        "can_approve_mappings": { "type": "boolean" },
+        "can_manage_ai_policy": { "type": "boolean" },
+        "bigquery_available": { "type": "boolean" },
+        "imports_enabled": { "type": "boolean" }
+      }
+    },
+    "AiPolicyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "allowed_cloud"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["rules", "local", "cloud"] },
+        "allowed_cloud": { "type": "boolean" }
+      }
+    },
+    "AiPolicy": {
+      "type": "object",
+      "required": ["mode", "allowed_cloud", "set_by", "set_at"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["rules", "local", "cloud"] },
+        "allowed_cloud": { "type": "boolean" },
+        "set_by": { "type": ["string", "null"] },
+        "set_at": { "type": ["string", "null"] }
+      }
+    },
+    "AiReadiness": {
+      "type": "object",
+      "required": ["mode", "reachable", "status"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["rules", "local", "cloud"] },
+        "reachable": { "type": ["boolean", "null"] },
+        "status": { "type": "string" }
+      }
+    },
+    "ReadyResponse": {
+      "type": "object",
+      "required": ["status", "bigquery", "gemini", "ai"],
+      "properties": {
+        "status": { "type": "string" },
+        "bigquery": { "type": "string" },
+        "ai": { "$ref": "#/$defs/AiReadiness" },
+        "code": { "type": "string" },
+        "request_id": { "type": "string" },
+        "gemini": {
+          "type": "object",
+          "properties": {
+            "configured": { "type": "boolean" },
+            "status": { "type": "string" }
+          }
+        },
+        "revision": { "type": ["string", "null"] }
+      }
+    },
+    "LocalReadyResponse": {
+      "type": "object",
+      "required": ["status", "ai"],
+      "properties": {
+        "ai": { "$ref": "#/$defs/AiReadiness" },
+        "code": { "type": "string" },
+        "request_id": { "type": "string" },
+        "status": { "type": "string" },
+        "sqlite": { "type": "string" },
+        "import_worker": { "type": "string" },
+        "web_served": { "type": "boolean" },
+        "gemini_configured": { "type": "boolean" },
+        "mailbox_configured": { "type": "boolean" }
+      }
+    },
+    "CacheStatsResponse": {
+      "type": "object",
+      "required": ["size", "max_entries"],
+      "properties": {
+        "size": { "type": "integer" },
+        "max_entries": { "type": "integer" }
+      }
+    },
+    "DemoInfoResponse": {
+      "type": "object",
+      "required": ["mode", "tenant", "demo_banner", "simulated", "guardrails"],
+      "properties": {
+        "mode": { "type": "string" },
+        "tenant": { "type": "string" },
+        "demo_banner": { "type": "string" },
+        "simulated": { "type": "object" },
+        "guardrails": { "type": "object" }
+      }
+    },
+    "DemoResetResponse": {
+      "type": "object",
+      "required": ["status", "tenant"],
+      "properties": {
+        "status": { "type": "string" },
+        "tenant": { "type": "string" }
+      }
+    },
+    "ClientSummary": {
+      "type": "object",
+      "required": ["client_gstin"],
+      "properties": {
+        "client_gstin": { "type": "string" },
+        "client_name": { "type": "string" },
+        "total_invoice_count": { "type": "number" },
+        "risk_count": { "type": "number" },
+        "total_itc_at_risk": { "type": "number" },
+        "missing_in_2b_count": { "type": "number" },
+        "amount_mismatch_count": { "type": "number" },
+        "timing_difference_count": { "type": "number" },
+        "duplicate_claim_count": { "type": "number" },
+        "missing_in_register_count": { "type": "number" },
+        "clean_match_count": { "type": "number" }
+      }
+    },
+    "ClientCreateRequest": {
+      "type": "object",
+      "required": ["client_gstin"],
+      "properties": {
+        "client_gstin": { "$ref": "#/$defs/LooseGstin" },
+        "client_name": { "type": "string", "maxLength": 160 }
+      }
+    },
+    "ClientCreateResponse": {
+      "type": "object",
+      "required": ["success", "client"],
+      "properties": {
+        "success": { "type": "boolean" },
+        "client": {
+          "type": "object",
+          "required": ["client_gstin", "client_name", "createdAt"],
+          "properties": {
+            "client_gstin": { "type": "string" },
+            "client_name": { "type": "string" },
+            "createdAt": { "type": "string" }
+          }
+        }
+      }
+    },
+    "ReconciliationListResponse": {
+      "type": "object",
+      "required": ["data", "total", "limit", "offset"],
+      "properties": {
+        "data": { "type": "array", "items": { "type": "object" } },
+        "total": { "type": "integer" },
+        "limit": { "type": "integer" },
+        "offset": { "type": "integer" },
+        "source": { "type": "string" }
+      }
+    },
+    "ReconciliationRow": {
+      "type": "object",
+      "required": ["reconciliation_id"],
+      "properties": {
+        "reconciliation_id": { "type": "string" },
+        "client_gstin": { "type": "string" },
+        "mismatch_type": { "type": "string" },
+        "risk_label": { "type": "string" },
+        "explanation": { "type": "string" },
+        "explanation_source": { "type": "string" }
+      }
+    },
+    "ReviewWriteRequest": {
+      "type": "object",
+      "required": ["reconciliation_id", "status", "note"],
+      "properties": {
+        "reconciliation_id": { "$ref": "#/$defs/Hex64" },
+        "status": { "$ref": "#/$defs/ReviewStatus" },
+        "note": { "type": "string", "maxLength": 2000 }
+      }
+    },
+    "ReviewRecord": {
+      "type": "object",
+      "required": ["status", "note"],
+      "properties": {
+        "reconciliation_id": { "type": "string" },
+        "status": { "type": "string" },
+        "note": { "type": "string" },
+        "updated_at": { "type": ["string", "null"] }
+      }
+    },
+    "DraftResponse": {
+      "type": "object",
+      "required": ["draft", "source", "provenance"],
+      "properties": {
+        "draft": { "type": "string" },
+        "fallback_reason": { "type": "string" },
+        "source": { "type": "string" },
+        "provenance": {
+          "type": "object",
+          "properties": {
+            "source": { "type": "string" },
+            "audience": { "type": "string" }
+          }
+        }
+      }
+    },
+    "LocalDataQualityResponse": {
+      "type": "object",
+      "required": ["data", "coverage"],
+      "properties": {
+        "data": { "type": "array", "items": { "type": "object" } },
+        "coverage": { "const": "local_only" }
+      }
+    },
+    "ExportSnapshotResponse": {
+      "type": "object",
+      "required": ["snapshot_at", "source", "total", "data"],
+      "properties": {
+        "snapshot_at": { "type": "string" },
+        "source": { "type": "string" },
+        "total": { "type": "integer" },
+        "data": { "type": "object" }
+      }
+    },
+    "ImportMappingSaveRequest": {
+      "type": "object",
+      "required": ["import_id", "mapping"],
+      "properties": {
+        "client_gstin": { "$ref": "#/$defs/LooseGstin" },
+        "import_id": { "$ref": "#/$defs/Uuid" },
+        "mapping": { "type": "object" },
+        "expected_revision": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ImportIngestRequest": {
+      "type": "object",
+      "required": ["import_id"],
+      "properties": {
+        "client_gstin": { "$ref": "#/$defs/LooseGstin" },
+        "import_id": { "$ref": "#/$defs/Uuid" },
+        "mapping": { "type": "object" },
+        "filing_period": { "$ref": "#/$defs/FilingPeriod" }
+      }
+    },
+    "ImportRecord": {
+      "type": "object",
+      "required": ["import_id", "kind", "client_gstin", "status"],
+      "properties": {
+        "import_id": { "type": "string" },
+        "kind": { "type": "string" },
+        "client_gstin": { "type": "string" },
+        "status": { "type": "string" },
+        "filing_period": { "type": ["string", "null"] },
+        "source_document": {
+          "type": ["object", "null"],
+          "properties": {
+            "sha256": { "$ref": "#/$defs/Hex64" },
+            "extension": { "type": "string", "enum": [".csv", ".xlsx", ".xls", ".json", ".xml"] },
+            "bytes": { "type": "integer", "minimum": 1, "maximum": 4194304 },
+            "uploaded_by": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "ManualCorrespondenceRequest": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "expected_version", "reference"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["contact", "reply"] },
+        "expected_version": { "type": "integer", "minimum": 1 },
+        "reference": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "CaseBatchOpenRequest": {
+      "type": "object",
+      "required": ["reconciliation_ids"],
+      "additionalProperties": false,
+      "properties": {
+        "reconciliation_ids": {
+          "type": "array", "minItems": 1, "maxItems": 25, "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Hex64" }
+        }
+      }
+    },
+    "CaseBatchOpenResponse": {
+      "type": "object",
+      "required": ["results"],
+      "properties": {
+        "results": { "type": "array", "items": {
+          "type": "object", "required": ["reconciliation_id", "outcome"],
+          "properties": {
+            "reconciliation_id": { "$ref": "#/$defs/Hex64" },
+            "case_id": { "$ref": "#/$defs/Uuid" },
+            "outcome": { "type": "string", "enum": ["opened", "existing", "unavailable", "not_actionable"] }
+          }
+        } }
+      }
+    },
+    "CaseOpenRequest": {
+      "type": "object",
+      "required": ["reconciliation_id"],
+      "properties": {
+        "reconciliation_id": { "$ref": "#/$defs/Hex64" }
+      }
+    },
+    "CaseVersionRequest": {
+      "type": "object",
+      "required": ["expected_version"],
+      "properties": {
+        "expected_version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "CaseOutreachRequest": {
+      "type": "object",
+      "required": ["expected_version", "recipient", "subject", "first_body", "reminder_body", "reminder_at"],
+      "properties": {
+        "expected_version": { "type": "integer", "minimum": 1 },
+        "recipient": { "type": "string", "format": "email" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 150, "nonEmptyTrimmed": true },
+        "first_body": { "type": "string", "minLength": 1, "maxLength": 3000, "nonEmptyTrimmed": true },
+        "reminder_body": { "type": "string", "minLength": 1, "maxLength": 3000, "nonEmptyTrimmed": true },
+        "reminder_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "CaseMemoryRequest": {
+      "type": "object",
+      "required": ["kind", "expected_revision", "source"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["contact", "playbook"] },
+        "expected_revision": { "type": "integer", "minimum": 0 },
+        "value": { "type": "string", "maxLength": 254 },
+        "source": { "type": "string", "minLength": 1, "maxLength": 500, "nonEmptyTrimmed": true },
+        "active": { "type": "boolean" }
+      }
+    },
+    "CaseHandoffRequest": {
+      "type": "object",
+      "required": ["owner_user_id", "note"],
+      "properties": {
+        "owner_user_id": { "type": "string", "minLength": 1 },
+        "expected_owner": { "type": ["string", "null"] },
+        "note": { "type": "string", "minLength": 1, "maxLength": 1000, "nonEmptyTrimmed": true }
+      }
+    },
+    "CaseRecord": {
+      "type": "object",
+      "required": ["id", "client_gstin", "reconciliation_id", "evidence_version", "evidence"],
+      "properties": {
+        "id": { "type": "string" },
+        "client_gstin": { "type": "string" },
+        "reconciliation_id": { "type": "string" },
+        "filing_period": { "type": ["string", "null"] },
+        "owner_user_id": { "type": ["string", "null"] },
+        "evidence_version": { "type": "integer" },
+        "evidence": { "type": "array", "items": { "type": "object" } },
+        "signoffs": { "type": "array", "items": { "type": "object" } },
+        "outreach": { "type": ["object", "null"] },
+        "memory": { "type": "object" },
+        "events": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "PeriodCasePage": {
+      "type": "object",
+      "required": ["case_count", "next_offset", "cases"],
+      "properties": {
+        "case_count": { "type": "integer", "minimum": 0 },
+        "next_offset": { "type": ["integer", "null"], "minimum": 0 },
+        "last_evidence_at": { "type": ["string", "null"] },
+        "cases": { "type": "array", "items": { "type": "object" }, "maxItems": 20 }
+      }
+    },
+    "ClosePeriodAssignRequest": {
+      "type": "object",
+      "required": ["client_gstin", "filing_period", "owner_user_id", "reviewer_user_id", "due_date", "expected_revision"],
+      "properties": {
+        "client_gstin": { "$ref": "#/$defs/Gstin" },
+        "filing_period": { "$ref": "#/$defs/FilingPeriod" },
+        "owner_user_id": { "type": "string", "minLength": 1 },
+        "reviewer_user_id": { "type": "string", "minLength": 1 },
+        "due_date": { "type": "string", "format": "date" },
+        "expected_revision": { "type": "integer", "minimum": 0 },
+        "note": { "type": "string", "maxLength": 1000 }
+      }
+    },
+    "Gstr3bMoney": { "type": "string", "pattern": "^-?(0|[1-9][0-9]{0,11})(\\.[0-9]{1,2})?(?![\\s\\S])" },
+    "Gstr3bAmounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["igst", "cgst", "sgst_utgst", "cess"],
+      "properties": {
+        "igst": { "$ref": "#/$defs/Gstr3bMoney" },
+        "cgst": { "$ref": "#/$defs/Gstr3bMoney" },
+        "sgst_utgst": { "$ref": "#/$defs/Gstr3bMoney" },
+        "cess": { "$ref": "#/$defs/Gstr3bMoney" }
+      }
+    },
+    "Gstr3bCheckRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["portal", "reported", "return_status", "source_reference", "expected_revision"],
+      "properties": {
+        "portal": { "$ref": "#/$defs/Gstr3bAmounts" },
+        "reported": { "$ref": "#/$defs/Gstr3bAmounts" },
+        "return_status": { "type": "string", "enum": ["draft", "filed"] },
+        "source_reference": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "expected_revision": { "type": "integer", "minimum": 0 },
+        "note": { "type": "string", "maxLength": 1000 }
+      }
+    },
+    "ClosePackSignRequest": {
+      "type": "object",
+      "required": ["digest"],
+      "properties": {
+        "digest": { "$ref": "#/$defs/Hex64" },
+        "disposition": { "type": "string", "maxLength": 1000 }
+      }
+    },
+    "IntakeCreateRequest": {
+      "type": "object",
+      "required": ["kinds"],
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/IntakeKind" }
+        }
+      }
+    },
+    "SpeechStatusResponse": {
+      "type": "object",
+      "required": [
+        "enabled", "ready", "reason", "model_configured", "model_dir_present",
+        "model_files_valid", "python_dependency_available", "inflight", "queued",
+        "max_concurrent", "max_queue", "max_bytes",
+        "max_duration_seconds", "supported_languages", "offline_flags_enforced",
+        "native_egress_verified", "draft_only", "storage_policy"
+      ],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "ready": { "type": "boolean" },
+        "reason": { "type": ["string", "null"] },
+        "model_configured": { "type": "boolean" },
+        "model_dir_present": { "type": "boolean" },
+        "model_files_valid": { "type": "boolean" },
+        "python_dependency_available": { "type": "boolean" },
+        "inflight": { "type": "integer", "minimum": 0 },
+        "queued": { "type": "integer", "minimum": 0 },
+        "max_concurrent": { "type": "integer", "minimum": 1 },
+        "max_queue": { "type": "integer", "minimum": 0 },
+        "max_bytes": { "type": "integer", "minimum": 1 },
+        "max_duration_seconds": { "type": "integer", "minimum": 1 },
+        "supported_languages": { "type": "array", "items": { "type": "string", "enum": ["auto", "en", "hi"] } },
+        "offline_flags_enforced": { "type": "boolean" },
+        "native_egress_verified": { "type": "boolean" },
+        "draft_only": { "type": "boolean" },
+        "storage_policy": { "type": "string" }
+      }
+    },
+    "SpeechTranscriptResponse": {
+      "type": "object",
+      "required": ["text", "language", "duration_seconds", "provenance", "draft_only"],
+      "properties": {
+        "text": { "type": "string" },
+        "language": { "type": "string" },
+        "duration_seconds": { "type": "number", "minimum": 0 },
+        "provenance": { "type": "string", "enum": ["local-speech-to-text"] },
+        "draft_only": { "type": "boolean" }
+      }
+    }
+  }
+}

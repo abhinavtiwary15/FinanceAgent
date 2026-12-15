@@ -21,13 +21,8 @@ the pipeline:
 
 Scope (v1)
 ----------
-Only the B2B table is parsed. The following tables are intentionally skipped for
-now and can be added in a future iteration:
-
-TODO: add parsers for B2BA (amendments), CDNR (credit/debit notes), CDNRA
-(amended credit/debit notes), ISD (input-service distributor), IMPG (import
-of goods), and ITC REVERSED. Each table has its own schema; the B2B parser
-below can be used as a template.
+B2B and the documented same-period adjustment JSON profile are parsed.
+Other sections and adjustment worksheets are disclosed as skipped.
 
 Architectural note
 ------------------
@@ -61,7 +56,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import logging
 import re
-from datetime import datetime
+from datetime import date, datetime
 from math import isfinite
 from decimal import Decimal
 from typing import Optional
@@ -73,6 +68,7 @@ if _PROJ_DIR not in sys.path:
     sys.path.insert(0, _PROJ_DIR)
 try:
     from pipeline.validators import validate_gstin
+    from pipeline.gstr2b_adjustments import SECTIONS, paise, resolve_adjustments, rupees
 except ImportError:
     from validators import validate_gstin  # type: ignore[no-redef]
 
@@ -425,6 +421,106 @@ def _summarize(summary, rows, unsupported, declared, recipient, return_period):
 
 
 
+def _adjustment_date(value):
+    normalized = _normalise_date(value)
+    try:
+        return date.fromisoformat(normalized).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_adjustment(document, section, vendor, recipient, period, ordinal):
+    note = section != "B2BA"
+    number = _normalise_id(document.get("ntnum" if note else "inum"))
+    day = _adjustment_date(document.get("ntdt" if note else "idt"))
+    row_period = _normalise_period(document.get("filing_period") or document.get("fp") or period)
+    original = _normalise_id(document.get("ontnum" if note else "oinum"))
+    original_day = _adjustment_date(document.get("ontdt" if note else "oidt"))
+    note_type = _normalise_id(document.get("ntty")) if note else None
+    issues = []
+    if row_period != _normalise_period(period):
+        issues.append("Document period contradicts the statement period.")
+    inherited = _eligible(_first(document, "itc_avl", "elg", "eligibility"))
+    totals = dict.fromkeys(("taxable_value", "cgst", "sgst", "igst"), 0)
+    items = document.get("itms", [document])
+    if not isinstance(items, list) or not items or any(not isinstance(item, dict) for item in items):
+        items = []
+        issues.append("Invalid adjustment item detail.")
+    for wrapper in items:
+        detail = wrapper.get("itm_det", wrapper)
+        if not isinstance(detail, dict):
+            issues.append("Invalid adjustment item detail.")
+            continue
+        flags = [value for source in (document, wrapper, detail)
+                 for name in ("itc_avl", "elg", "eligibility")
+                 if name in source and (value := _eligible(source[name])) is not True]
+        explicit_flags = any(_eligible(_first(source, "itc_avl", "elg", "eligibility")) is True
+                             for source in (wrapper, detail))
+        if flags or inherited is not True and not explicit_flags:
+            issues.append("Adjustment eligibility is absent, ineligible or contradictory.")
+        taxes = [_first(detail, alias, field) for field, alias in _TAX_FIELDS]
+        if all(_blank(value) for value in taxes):
+            issues.append("Adjustment tax heads are missing.")
+        cess = _first(detail, "csamt", "cess")
+        if not _blank(cess) and paise(cess) != 0:
+            issues.append("Cess requires review.")
+        for (field, _), value in zip((("taxable_value", "txval"), *_TAX_FIELDS),
+                                     [_first(detail, "txval", "taxable_value"), *taxes]):
+            cents = 0 if field != "taxable_value" and _blank(value) else paise(value)
+            if cents is None:
+                issues.append(f"Invalid unsigned adjustment {field} amount.")
+            else:
+                totals[field] += cents
+    itc = sum(totals[field] for field, _ in _TAX_FIELDS)
+    if any(paise(rupees(cents)) is None for cents in (*totals.values(), itc)):
+        issues.append("Adjustment totals exceed the supported paise range.")
+    for name in ("itc_available", "itc_amount", "itc_amt"):
+        if name in document and paise(document[name]) != itc:
+            issues.append("Explicit adjustment ITC contradicts the tax components.")
+    for name in ("rev", "reverse_charge", "rchrg"):
+        if name in document and _eligible(document[name]) is not False:
+            issues.append("Reverse-charge treatment requires review.")
+    return {
+        "source_row_number": ordinal, "recipient_gstin": recipient, "vendor_gstin": vendor,
+        "invoice_number": number, "invoice_date": day, "filing_period": row_period,
+        **{field: rupees(cents) for field, cents in totals.items()},
+        "itc_available": rupees(itc), "itc_paise": itc,
+        "document_section": section, "note_type": note_type,
+        "original_document_number": original, "original_document_date": original_day,
+        "allocated_invoice_number": _normalise_id(document.get("original_invoice_number")),
+        "allocated_invoice_date": _adjustment_date(document.get("original_invoice_date")),
+        "adjustment_error": " ".join(dict.fromkeys(issues)) or None,
+    }
+
+
+def _parse_adjustment_sections(metadata, period, recipient, ordinal, unsupported):
+    rows = []
+    for section in SECTIONS:
+        if section not in unsupported:
+            continue
+        suppliers = next(node_section for node in reversed(metadata)
+                         if isinstance(node_section := _case_value(node, section), list))
+        for supplier in suppliers:
+            if not isinstance(supplier, dict):
+                continue
+            vendor = _normalise_id(supplier.get("ctin") or supplier.get("vendor_gstin"))
+            documents = supplier.get("inv" if section == "B2BA" else "nt")
+            if not isinstance(documents, list):
+                continue
+            for document in documents:
+                if not isinstance(document, dict) or not any(
+                    name in document for name in ("itms", "txval", "taxable_value", "ntty", "oinum", "ontnum")
+                ):
+                    continue
+                if ordinal + len(rows) >= 10000:
+                    raise ValueError("GSTR-2B exceeds 10,000 supported documents.")
+                rows.append(_parse_adjustment(document, section, vendor, recipient, period, ordinal + len(rows) + 1))
+                unsupported[section] -= 1
+        if not unsupported[section]:
+            del unsupported[section]
+    return rows
+
+
 def ingest_json(
     source: str | dict | io.IOBase,
     filing_period: str | None = None,
@@ -449,9 +545,9 @@ def ingest_json(
         data = source
     elif isinstance(source, str):
         with open(source, "r", encoding="utf-8-sig") as fh:
-            data = json.load(fh)
+            data = json.load(fh, parse_float=Decimal)
     else:
-        data = json.load(source)
+        data = json.load(source, parse_float=Decimal)
 
     if not isinstance(data, dict):
         raise ValueError("GSTR-2B JSON must contain an object.")
@@ -481,8 +577,31 @@ def ingest_json(
                           for node in reversed(metadata) if node.get("fp") or node.get("filing_period") or node.get("rtnprd")),
                          filing_period)
     raw_rows = _parse_json_b2b(b2b_list, header_period, recipient)
+    adjustments = _parse_adjustment_sections(metadata, header_period, recipient, len(raw_rows), unsupported)
     _summarize(summary, raw_rows, unsupported, _declared_b2b(metadata), recipient, header_period)
-    return _apply_quality_checks(raw_rows, fmt="JSON", matched_path=matched_path)
+    clean, flags = _apply_quality_checks(raw_rows, fmt="JSON", matched_path=matched_path)
+    # Keep the source history intact. The scorer and canonical SQL independently
+    # resolve the same rows; the receipt records exclusions before reconciliation.
+    _, outcomes = resolve_adjustments([*clean, *adjustments])
+    reasons = {row["source_row_number"]: reason for row, reason, _, _ in outcomes if reason}
+    if summary is not None and adjustments:
+        for name in SECTIONS:
+            scoped = [row for row in adjustments if row["document_section"] == name]
+            if not scoped:
+                continue
+            rejected = sum(row["source_row_number"] in reasons for row in scoped)
+            summary["sections"][name] = {
+                "status": "partial" if rejected or unsupported.get(name) else "parsed",
+                "totals": {"row_count": len(scoped)}, "checks": {}, "quarantined_rows": rejected,
+            }
+            if rejected:
+                summary["warnings"].append(f"Section {name}: {rejected} rows quarantined for review.")
+    for row in adjustments:
+        if reason := reasons.get(row["source_row_number"]):
+            flags.append({**row, "flag_type": "QUARANTINED_ADJUSTMENT", "flag_detail": reason})
+        else:
+            clean.append(row)
+    return clean, flags
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

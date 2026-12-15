@@ -1,0 +1,16 @@
+{
+  "gstr2b/README.md": "d18a0c657a705c8e45666661944f12a5b163a29e7e6c2e27bf75cb3ea3a7dde5",
+  "gstr2b/adv_01_amendment_before_original.json": "c0107922359e432fef7f08aadc8c9a9bab6e3fe6e7a67e3d18b498caeb345158",
+  "gstr2b/adv_02_competing_amendments.json": "6a6c337381eb93005e7f8f03bbbc2acbbc48ff6da95de48993c6f07a14f7a478",
+  "gstr2b/adv_03_amendment_unknown_original.json": "8806fd9fda9b5d61a78c471a4aada0871834b3864eaf1a9db0b477bcc9ebc681",
+  "gstr2b/adv_04_credit_exceeds_invoice.json": "79aef2d63b9f2e271c9422bc9b0bf8de38fe188b7283e09cb63aa438e62cc710",
+  "gstr2b/adv_05_credit_different_period.json": "d567f93ecbfc885b828e108ae75b015d021481510a053640f74f8abb14cac62b",
+  "gstr2b/adv_06_duplicate_note_diff_dates.json": "266958658dd313e3f2a756fbbef2270310976afe7506c51460737b3fd2db8deb",
+  "gstr2b/adv_07_note_two_invoices.json": "d22ad0799d78942de788bc320740e37505570318567657b9a6548723d6471793",
+  "gstr2b/adv_08_malformed_paise_exponent.json": "30a61332b029cab3f31cf6c80c55562cad7ecc7fbdd10d68cc0af7c10cf3b0a7",
+  "gstr2b/adv_09_negative_zero.json": "faecc986211f7668676410ecfd4d78bbb6a7d1290540ba4aa8297a8caf4398a0",
+  "gstr2b/adv_10_very_large_amounts.json": "98ba3a188271bafc552c464c063b4794daec2ab0b636ac4c7aa14a53b799c584",
+  "gstr2b/adv_11_hostile_note_numbers.json": "f2be8c2a28cf19fcdd33a88af35d8c379cfd6e5952094425f0a94535159ee090",
+  "gstr2b/amendments-synthetic.json": "fcc052fbd1326ebe4311bec5d1c32e10166bbfc9b0cb373083ae30f861e7f0e2",
+  "tally-purchase-register.xml": "eac160edc37e16b1f9a680f356364b1f2fbf2ae7614996994484704db3282a65"
+}

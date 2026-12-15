@@ -6,8 +6,8 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp } = require('../server/app');
-const { chooseScriptedDemoTool } = require('../server/open-demo');
-const { seedDemoWorkspace } = require('../server/seed-demo');
+const { chooseScriptedDemoTool } = require('../server/config/open-demo');
+const { seedDemoWorkspace } = require('../server/services/seed-demo');
 
 const clients = [
   { client_gstin: '29AAAAA0000A1Z5', client_name: 'Fixture · Awaiting statement' },
@@ -189,12 +189,17 @@ async function run() {
     await exited;
   }
 
+  const desktop = process.connected === true;
   const server = http.createServer(async (req, res) => {
     const respond = (status, body) => res.writeHead(status, {
       'Content-Type': 'application/json', 'Cache-Control': 'no-store',
     }).end(JSON.stringify(body));
     const origin = 'http://127.0.0.1:' + server.address().port;
-    if (req.method === 'POST' && req.url === '/api/agent-sandbox/restart') {
+    if (desktop && (req.headers.host !== new URL(origin).host ||
+        (req.headers.origin && req.headers.origin !== origin))) {
+      return respond(403, { error: 'This workspace only accepts requests from its local origin.' });
+    }
+    if (req.method === 'POST' && (req.url === '/api/v1/agent-sandbox/restart' || req.url === '/api/agent-sandbox/restart')) {
       if (req.headers.origin && req.headers.origin !== origin) {
         return respond(403, { error: 'Cross-origin demo restart is not allowed.' });
       }
@@ -213,7 +218,7 @@ async function run() {
         restarting = false;
       }
     }
-    if (req.method === 'POST' && req.url === '/api/demo/reset') {
+    if (req.method === 'POST' && (req.url === '/api/v1/demo/reset' || req.url === '/api/demo/reset')) {
       if (req.headers.origin && req.headers.origin !== origin) {
         return respond(403, { error: 'Cross-origin demo reset is not allowed.' });
       }
@@ -258,19 +263,36 @@ async function run() {
     req.pipe(upstream);
   });
 
+  async function closeDesktopWorkspace() {
+    server.close();
+    server.closeAllConnections();
+    try {
+      await stopWorker();
+      await fs.rm(directory, { recursive: true, force: true, maxRetries: 3 });
+      process.exit(0);
+    } catch (error) {
+      console.error('Could not clean up the temporary desktop workspace:', error.code || 'UNKNOWN');
+      process.exit(1);
+    }
+  }
+
+  if (desktop) process.once('disconnect', closeDesktopWorkspace);
   try {
     await startWorker();
     if (process.argv.includes('--smoke')) {
       await stopWorker();
+      await fs.rm(directory, { recursive: true, force: true, maxRetries: 3 });
       return;
     }
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
+    if (desktop) process.send({ samplePort: server.address().port });
     console.log(`Open http://127.0.0.1:${server.address().port}/#/close`);
     console.log('Open demo mode active (no token required).');
     console.log(`Synthetic state directory: ${directory}`);
   } catch (error) {
     await stopWorker();
+    if (desktop) await fs.rm(directory, { recursive: true, force: true, maxRetries: 3 });
     throw error;
   }
 }

@@ -1,5 +1,5 @@
-const { requestGemini, listGeminiModels, geminiConfigured } = require('../pipeline/aiService');
-const { createCaseMailbox } = require('../server/case-gmail');
+const { requestGemini, listGeminiModels, geminiConfigured } = require('../server/ai/aiService');
+const { createCaseMailbox } = require('../server/services/case-gmail');
 
 async function checkGemini() {
   if (!geminiConfigured()) return 'unconfigured';

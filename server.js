@@ -1,8 +1,11 @@
 const { createApp } = require('./server/app');
+const { getAuthConfig, getRuntimeConfig } = require('./server/config/env');
+const { createServer } = require('node:https');
+const { readOfficeTls } = require('./server/auth/office-transport');
 
 function installGracefulShutdown(listener, app, interval, exit = code => process.exit(code)) {
   let closing = false;
-  function shutdown() {
+  function shutdown(exitCode) {
     if (closing) return;
     closing = true;
     process.removeListener('SIGTERM', shutdown);
@@ -17,7 +20,7 @@ function installGracefulShutdown(listener, app, interval, exit = code => process
       clearTimeout(forceExit);
       try {
         app.locals.close?.();
-        exit(0);
+        exit(exitCode === 1 ? 1 : 0);
       } catch {
         exit(1);
       }
@@ -31,15 +34,28 @@ function installGracefulShutdown(listener, app, interval, exit = code => process
 
 const app = createApp();
 app.locals.installGracefulShutdown = installGracefulShutdown;
-if (require.main === module) {
-  const port = Number(process.env.PORT || 3001);
-  const host = process.env.DECISIONFORGE_BIND_HOST || '127.0.0.1';
-  const listener = app.listen(port, host, () => console.log(`FinAgent backend listening at ${host}:${listener.address().port}`));
+function startServer() {
+  const { port, bindHost: host } = getRuntimeConfig();
+  const transport = getAuthConfig().officeTransport;
+  let listener;
+  if (transport) {
+    const { fingerprint, expiresAt, ...tls } = readOfficeTls(transport);
+    listener = createServer(tls, app).listen(Number(transport.address.port || 443), transport.address.hostname, () => {
+      console.log('FinAgent office host: ' + transport.address.origin);
+      console.log('Certificate SHA-256: ' + fingerprint);
+      console.log('Certificate expires (UTC): ' + expiresAt);
+    });
+  } else {
+    listener = app.listen(port, host, () => console.log(`FinAgent backend listening at ${host}:${listener.address().port}`));
+  }
   const interval = setInterval(() => app.locals.caseOutreach.tick().catch(() => {
     console.warn('[case-outreach] Worker tick failed.');
   }), 5000);
   interval.unref();
-  installGracefulShutdown(listener, app, interval);
+  app.locals.shutdownServer = installGracefulShutdown(listener, app, interval);
+  return listener;
 }
+app.locals.startServer = startServer;
+if (require.main === module) startServer();
 
 module.exports = app;

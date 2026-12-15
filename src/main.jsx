@@ -1,13 +1,13 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import RootRoute from './RootRoute.jsx'
-import { brand } from './brand.mjs'
+import { brand } from './shared/brand.mjs'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import '@fontsource/ibm-plex-mono/latin-600.css'
 import '@fontsource/ibm-plex-mono/latin-400-italic.css'
-import './index.css'
-import './theme.css'
+import './shared/index.css'
+import './shared/theme.css'
 
 document.title = brand.browserTitle
 document.querySelector('link[rel="canonical"]')?.setAttribute('href', brand.publicUrl)

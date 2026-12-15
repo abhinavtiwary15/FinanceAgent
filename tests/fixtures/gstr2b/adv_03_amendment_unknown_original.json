@@ -1,0 +1,36 @@
+{
+  "synthetic": true,
+  "reviewed": false,
+  "gstin": "29AAAAA0000A1Z5",
+  "fp": "032026",
+  "b2b": [
+    {
+      "ctin": "07AAAAA0000A1Z5",
+      "inv": [
+        {
+          "inum": "INV-ADV-01",
+          "idt": "2026-03-10",
+          "txval": "1000.00",
+          "iamt": "180.00",
+          "itc_avl": "Y"
+        }
+      ]
+    }
+  ],
+  "b2ba": [
+    {
+      "ctin": "07AAAAA0000A1Z5",
+      "inv": [
+        {
+          "inum": "INV-MISSING",
+          "idt": "2026-03-10",
+          "oinum": "INV-MISSING",
+          "oidt": "2026-03-10",
+          "txval": "1100.00",
+          "iamt": "198.00",
+          "itc_avl": "Y"
+        }
+      ]
+    }
+  ]
+}

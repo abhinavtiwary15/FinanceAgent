@@ -7,6 +7,11 @@ import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+try:
+    from .gstr2b_adjustments import FIELDS
+except ImportError:
+    from gstr2b_adjustments import FIELDS
+
 
 PR_FIELDS = (
     ("invoice_id", "STRING"), ("vendor_gstin", "STRING"), ("vendor_name", "STRING"),
@@ -19,11 +24,13 @@ B_FIELDS = (
     ("invoice_date", "DATE"), ("taxable_value", "NUMERIC"), ("cgst", "NUMERIC"),
     ("sgst", "NUMERIC"), ("igst", "NUMERIC"), ("itc_available", "NUMERIC"),
     ("filing_period", "STRING"), ("recipient_gstin", "STRING"), ("source_row_number", "INT64"),
+    *((field, "DATE" if field.endswith("_date") else "INT64" if field == "itc_paise" else "STRING")
+      for field in FIELDS),
 )
 
 
 def normalized_rows(path, fields):
-    accepted_missing = {"source_row_number", "recipient_gstin"}
+    accepted_missing = {"source_row_number", "recipient_gstin", *FIELDS}
     names = [column for column, _ in fields]
     with path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)

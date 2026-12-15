@@ -1,17 +1,17 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const puppeteer = require('puppeteer-core');
+const { getScreenshotConfig } = require('../server/config/env');
 
 async function main() {
   const output = process.argv[2];
-  const token = process.env.DECISIONFORGE_SCREENSHOT_TOKEN;
+  const { token, baseUrl, chromePath } = getScreenshotConfig();
   if (!output || !token) throw new Error('Provide an output directory and DECISIONFORGE_SCREENSHOT_TOKEN.');
-  const base = new URL(process.env.DECISIONFORGE_SCREENSHOT_URL || 'http://localhost:3000/');
+  const base = new URL(baseUrl);
   const directory = path.resolve(output);
   await fs.mkdir(directory, { recursive: true });
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    executablePath: chromePath,
     headless: true,
     defaultViewport: { width: 1440, height: 900 },
   });

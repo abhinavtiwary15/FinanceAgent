@@ -1,4 +1,4 @@
-const { seedDemoWorkspace } = require('../server/seed-demo');
+const { seedDemoWorkspace } = require('../server/services/seed-demo');
 
 seedDemoWorkspace({ force: process.argv.includes('--force') })
   .then(result => {

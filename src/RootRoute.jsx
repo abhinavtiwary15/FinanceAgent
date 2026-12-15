@@ -1,12 +1,12 @@
 import { lazy, startTransition, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { parseEntryRoute } from './routes.mjs';
-import { brand } from './brand.mjs';
+import { parseEntryRoute } from './shared/routes.mjs';
+import { brand } from './shared/brand.mjs';
 
-const LandingPage = lazy(() => import('./landing/LandingPage.jsx'));
-const PublicPages = lazy(() => import('./landing/PublicPages.jsx'));
+const LandingPage = lazy(() => import('./features/landing/LandingPage.jsx'));
+const PublicPages = lazy(() => import('./features/landing/PublicPages.jsx'));
 const StaffWorkspace = lazy(() => import('./StaffWorkspace.jsx'));
-const ClientIntake = lazy(() => import('./pages/ClientIntake.jsx'));
-const Documentation = lazy(() => import('./documentation/Documentation.jsx'));
+const ClientIntake = lazy(() => import('./features/imports/ClientIntake.jsx'));
+const Documentation = lazy(() => import('./features/docs/Documentation.jsx'));
 
 function publicLocation(url) {
   const { surface } = parseEntryRoute(url.pathname, url.hash);

@@ -1,0 +1,1 @@
+Read AGENTS.md first, then agents/GEMINI.md, the latest 20 entries and your task card. Own UI, adapters, documentation, packaging and implementation volume. Write the failing test from the specification first. Use small commits and hand off raw evidence.

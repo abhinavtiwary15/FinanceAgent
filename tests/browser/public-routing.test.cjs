@@ -6,8 +6,33 @@ const express = require('express');
 const puppeteer = require('puppeteer-core');
 const { token, demoClients } = require('../access-fixtures.cjs');
 
+const landingHeading = 'Where complexity becomes clarity.';
+
+function waitForHeading(page, text) {
+  return page.waitForFunction(expected =>
+    document.querySelector('main h1')?.innerText.replace(/\s+/g, ' ').trim() === expected, {}, text);
+}
+
+async function openSite(t, app) {
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((done, reject) => {
+    server.close(error => error ? reject(error) : done());
+    server.closeAllConnections();
+  }));
+
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
+      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--touch-events=disabled', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    headless: true,
+  });
+  t.after(() => browser.close());
+  return { browser, origin: 'http://127.0.0.1:' + server.address().port };
+}
+
 test('entry routing gives intake precedence and preserves staff hashes and landing anchors', async () => {
-  const { parseEntryRoute } = await import('../../src/routes.mjs');
+  const { parseEntryRoute } = await import('../../src/shared/routes.mjs');
   const intakeToken = 'x'.repeat(43);
   for (const pathname of ['/', '/sign-in']) {
     assert.deepEqual(parseEntryRoute(pathname, '#/intake/' + intakeToken), { surface: 'intake', token: intakeToken });
@@ -36,50 +61,45 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   let allowStaff = true;
   const intakeReceipts = [];
   const badIntakeHeaders = [];
-  app.use('/api/client-intake', (req, res, next) => {
+  app.use(['/api/v1/client-intake', '/api/client-intake'], (req, res, next) => {
     if (req.get('Authorization') === 'Intake ' + intakeToken) return next();
     badIntakeHeaders.push(req.path);
     return res.sendStatus(404);
   });
-  app.get('/api/client-intake', (_, res) => res.json({ client, period: '2026-03', kinds: ['pr'], receipts: intakeReceipts }));
-  app.post('/api/client-intake/pr', express.raw({ type: 'multipart/form-data', limit: '4mb' }), (req, res) => {
+  app.get(['/api/v1/client-intake', '/api/client-intake'], (_, res) => res.json({ client, period: '2026-03', kinds: ['pr'], receipts: intakeReceipts }));
+  app.post(['/api/v1/client-intake/pr', '/api/client-intake/pr'], express.raw({ type: 'multipart/form-data', limit: '4mb' }), (req, res) => {
     if (!req.body?.includes(Buffer.from('name="file"'))) return res.sendStatus(400);
     const receipt = { kind: 'pr', status: 'staged', import_id: 'routing-fixture-receipt' };
     intakeReceipts.push(receipt);
     return res.status(201).json(receipt);
   });
-  app.use('/api', (req, res, next) => {
+  app.use(['/api/v1', '/api'], (req, res, next) => {
     if (allowStaff && req.get('Authorization') === 'Bearer ' + token) return next();
     return res.status(401).json({ error: 'A valid access token is required.' });
   });
-  app.get('/api/session', (_, res) => res.json({ tenant: 'routing-fixture', clients: [client], imports_enabled: false }));
-  app.get('/api/health', (_, res) => res.json({ status: 'ok', auth_mode: 'token', source: 'demo' }));
+  app.get(['/api/v1/session', '/api/session'], (_, res) => res.json({ tenant: 'routing-fixture', clients: [client], imports_enabled: false }));
+  app.get(['/api/v1/health', '/api/health'], (_, res) => res.json({ status: 'ok', auth_mode: 'token', source: 'demo' }));
   for (const path of ['/clients', '/benchmark', '/analytics/trend', '/data-quality']) {
-    app.get('/api' + path, (_, res) => res.json({ source: 'demo', data: [] }));
+    app.get(['/api/v1' + path, '/api' + path], (_, res) => res.json({ source: 'demo', data: [] }));
   }
-  app.get('/api/reconciliation', (_, res) => res.json({ source: 'demo', data: [], total: 0, limit: 25, offset: 0 }));
-  app.use('/api', (_, res) => res.sendStatus(404));
+  app.get(['/api/v1/reconciliation', '/api/reconciliation'], (_, res) => res.json({ source: 'demo', data: [], total: 0, limit: 25, offset: 0 }));
+  app.use(['/api/v1', '/api'], (_, res) => res.sendStatus(404));
   app.use(express.static(resolve('dist')));
-  app.get(['/sign-in', '/workflow', '/product', '/agents', '/guide'], (_, res) => res.sendFile(resolve('dist/index.html')));
-  app.get(/^\/docs(?:\/[^/]+)?$/, (_, res) => res.sendFile(resolve('dist/index.html')));
-  const server = app.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(() => new Promise((done, reject) => {
-    server.close(error => error ? reject(error) : done());
-    server.closeAllConnections();
-  }));
-
-  const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--touch-events=disabled', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    headless: true,
-  });
-  t.after(() => browser.close());
+  app.get(['/sign-in', '/workflow', '/product', '/agents', '/guide'], (_, res) => res.sendFile('index.html', { root: resolve('dist') }));
+  app.get(/^\/docs(?:\/[^/]+)?$/, (_, res) => res.sendFile('index.html', { root: resolve('dist') }));
+  const { browser, origin } = await openSite(t, app);
   // Check bundle isolation from fresh documents, where no landing render is
   // still completing while the next document is being activated.
   const isolated = await browser.newPage();
   try {
+    // The isolation probes exercise local bundles, including on offline runners.
+    await isolated.setRequestInterception(true);
+    isolated.on('request', request => {
+      const url = new URL(request.url());
+      if (url.origin === origin) return request.continue();
+      if (url.hostname === 'fonts.googleapis.com') return request.respond({ status: 200, contentType: 'text/css', body: '' });
+      return request.abort();
+    });
     for (const [path, selector] of [
       ['/sign-in', 'input[type=password]'],
       ['/#/intake/' + intakeToken, 'main input[type=file]'],
@@ -87,7 +107,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
       const requests = [];
       const collect = request => requests.push(new URL(request.url()).pathname);
       isolated.on('request', collect);
-      await isolated.goto('http://127.0.0.1:' + server.address().port + path);
+      await isolated.goto(origin + path);
       await isolated.waitForSelector(selector);
       await isolated.waitForNetworkIdle();
       isolated.off('request', collect);
@@ -100,7 +120,6 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await page.setViewport({ width: 1280, height: 900 });
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   page.setDefaultTimeout(10000);
-  const origin = 'http://127.0.0.1:' + server.address().port;
   const apiRequests = [];
   const intakeApiRequests = [];
   const bundles = [];
@@ -126,19 +145,18 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   });
 
   const visit = pathname => page.goto(origin + pathname, { waitUntil: 'domcontentloaded' });
-  const heading = text => page.waitForFunction(expected =>
-    document.querySelector('main h1')?.innerText.replace(/\s+/g, ' ').trim() === expected, {}, text);
+  const heading = text => waitForHeading(page, text);
   const traverse = async (direction, expected) => {
     await page.evaluate(method => history[method](), direction);
     await heading(expected);
   };
-  const landingHeading = 'Where complexity becomes clarity.';
   const alert = text => page.waitForFunction(expected => document.querySelector('[role=alert]')?.textContent.includes(expected), {}, text);
   const signIn = async (value, status) => {
     await page.waitForSelector('input[type=password]:enabled');
-    const response = page.waitForResponse(result => result.url() === origin + '/api/session')
+    const response = page.waitForResponse(result => result.url() === origin + '/api/v1/session')
       .catch(error => { throw new Error('Awaiting staff sign-in response on ' + new URL(page.url()).pathname, { cause: error }); });
-    await page.type('input[type=password]', value);
+    await page.focus('input[type=password]');
+    await page.keyboard.sendCharacter(value);
     await page.keyboard.press('Enter');
     assert.equal((await response).status(), status);
   };
@@ -146,7 +164,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await visit('/');
   await heading(landingHeading);
   await page.waitForNetworkIdle();
-  const { brand } = await import('../../src/brand.mjs');
+  const { brand } = await import('../../src/shared/brand.mjs');
   assert.equal(await page.$eval('.landing-header .landing-wordmark', node => node.innerText.trim()), brand.name);
   assert.equal(await page.$eval('.landing-champagne-trail', node => getComputedStyle(node).display), 'none',
     'reduced motion should disable the sparkle trail');
@@ -255,7 +273,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   t.diagnostic('Public navigation kept the outgoing page visible while the Documentation bundle was delayed.');
   assert.ok(await page.$('#landing-navigation a[href="/docs"][aria-current="page"]'));
   assert.equal(await page.$eval('footer a[href^="https://github.com/"]', link => link.getAttribute('href')),
-    'https://github.com/Kriti-here/FinAgent');
+    'https://github.com/abhinavtiwary15/FinanceAgent');
   assert.equal(await page.title(), 'Documentation Centre | FinAgent');
   await page.click('.docs-complete');
   await heading('Complete Documentation');
@@ -293,7 +311,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await launch.click();
   await heading('Sign in to FinAgent');
   assert.equal(new URL(page.url()).pathname, '/sign-in');
-  assert.deepEqual(apiRequests, ['/api/health']);
+  assert.deepEqual(apiRequests, ['/api/v1/health']);
   const backToLanding = await page.$('main a[href="/"]');
   await backToLanding.click();
   await heading(landingHeading);
@@ -310,7 +328,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   // A restored page can retain intercepted request IDs in Chrome. Wait for the
   // rendered preview instead of DevTools' aggregate request counter.
   await page.waitForFunction(() => document.querySelector('.landing-art-fallback')?.naturalWidth > 0);
-  assert.equal(apiRequests.filter(path => path === '/api/session').length, 2);
+  assert.equal(apiRequests.filter(path => path === '/api/v1/session').length, 2);
   await traverse('forward', 'GST Reconciliation Console');
   await page.click('.df-dock-button[aria-label="Reconciliation"]');
   await page.waitForSelector('#workspace-category button', { visible: true });
@@ -323,9 +341,12 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await traverse('forward', 'GST Reconciliation Ledger');
 
   const workspaceDocument = await page.evaluate(() => performance.timeOrigin);
-  await page.click('.df-topbar .df-brand');
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+    page.click('.df-topbar .df-brand'),
+  ]);
   await heading('GST Reconciliation Console');
-  assert.equal(await page.evaluate(() => performance.timeOrigin), workspaceDocument);
+  assert.notEqual(await page.evaluate(() => performance.timeOrigin), workspaceDocument);
 
   assert.deepEqual(await page.$$eval('.df-shell a[href="/"]', links => links
     .filter(link => link.getClientRects().length)
@@ -376,7 +397,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   assert.equal(page.url(), origin + intake);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.innerText.includes('routing-fixture-receipt'));
-  assert(intakeApiRequests.every(path => path.startsWith('/api/client-intake')), JSON.stringify(intakeApiRequests));
+  assert(intakeApiRequests.every(path => path.startsWith('/api/v1/client-intake')), JSON.stringify(intakeApiRequests));
   assert.deepEqual(badIntakeHeaders, []);
   assert(bundles.slice(beforeIntakeBundles).every(path => !/\/FinancialLedgerScene-/.test(path)), 'intake should not load the renderer');
 
@@ -420,7 +441,30 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await alert('expired or was rejected');
   assert.equal(new URL(page.url()).hash, '#/risk');
   assert.equal(await page.evaluate(() => sessionStorage.getItem('decisionforge_session_token')), null);
+});
 
+test('mobile navigation stays public and landing motion renders, falls back and replays', { timeout: 60000 }, async t => {
+  // Run the software WebGL workload in its own document and browser, after routing finishes.
+  const app = express();
+  app.use(express.static(resolve('dist')));
+  app.get('/workflow', (_, res) => res.sendFile('index.html', { root: resolve('dist') }));
+  const { browser, origin } = await openSite(t, app);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin === origin) return request.continue();
+    if (url.hostname === 'fonts.googleapis.com') {
+      return request.respond({ status: 200, contentType: 'text/css', body: '' });
+    }
+    return request.abort();
+  });
+  const visit = pathname => page.goto(origin + pathname, { waitUntil: 'domcontentloaded' });
+  const heading = text => waitForHeading(page, text);
+
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  const workflowHeading = "From source files to a signed close.";
   const mobileNetwork = await page.createCDPSession();
   await mobileNetwork.send('Network.enable');
   const mobileApiRequests = [];
@@ -442,7 +486,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await page.keyboard.press('Enter');
   await page.waitForSelector('#landing-navigation[data-open="true"]', { visible: true });
   await page.click('#landing-navigation a[href="/workflow"]');
-  await heading(publicHeadings.get('/workflow'));
+  await heading(workflowHeading);
   assert.equal(page.url(), origin + '/workflow');
   await page.waitForFunction(() => !document.querySelector('#landing-navigation').offsetWidth);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
@@ -477,39 +521,55 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
 
   await page.waitForSelector('.landing-art-viewport[data-live="true"] canvas');
   const scene = await page.waitForSelector('.landing-art-viewport');
-  const earlyRendering = await page.evaluate(async () => {
-    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-    await frame();
-    await frame();
-    let draws = 0;
+  // Wait for a real idle draw and use bounded frame acknowledgements after scrolling.
+  await page.evaluate(() => {
     const context = WebGL2RenderingContext.prototype;
     const drawElements = context.drawElements;
-    context.drawElements = function (...args) {
-      if (this.canvas.closest('.landing-scene-canvas')) draws++;
-      return drawElements.apply(this, args);
+    const sceneCanvas = document.querySelector('.landing-scene-canvas canvas');
+    window.routingDraws = {
+      count: 0,
+      afterFrames(count) {
+        return new Promise((resolve, reject) => {
+          let frames = 0;
+          let pending;
+          const timeout = setTimeout(() => {
+            cancelAnimationFrame(pending);
+            reject(new Error('Landing animation frames stopped'));
+          }, 5000);
+          function nextFrame() {
+            if (++frames === count) {
+              clearTimeout(timeout);
+              resolve();
+            } else pending = requestAnimationFrame(nextFrame);
+          }
+          pending = requestAnimationFrame(nextFrame);
+        });
+      },
     };
-    try {
-      await new Promise(resolve => setTimeout(resolve, 180));
-      const idleDraws = draws;
-      draws = 0;
-      window.scrollTo({ top: 8, behavior: 'instant' });
-      await frame();
-      await frame();
-      await frame();
-      return { idleDraws, draws, phase: document.querySelector('.landing-story').dataset.phase };
-    } finally {
-      context.drawElements = drawElements;
-    }
+    context.drawElements = function (...args) {
+      const result = drawElements.apply(this, args);
+      if (this.canvas === sceneCanvas) window.routingDraws.count++;
+      return result;
+    };
+  });
+  await page.waitForFunction(() => window.routingDraws.count > 0);
+  const earlyRendering = await page.evaluate(async () => {
+    const idleDraws = window.routingDraws.count;
+    window.scrollTo({ top: 8, behavior: 'instant' });
+    await window.routingDraws.afterFrames(3);
+    return { idleDraws, draws: window.routingDraws.count - idleDraws, phase: document.querySelector('.landing-story').dataset.phase };
   });
   assert.ok(earlyRendering.idleDraws > 0, 'the visible hero animates while idle');
   assert.ok(earlyRendering.draws > 0, 'the 3D ledger redraws before the first chapter enters');
   assert.equal(earlyRendering.phase, '0');
   const frames = [];
   for (let stage = 0; stage < 4; stage += 1) {
-    await page.evaluate(index => document.querySelector(`[data-chapter="${index}"]`)
-      .scrollIntoView({ block: 'center', behavior: 'instant' }), stage);
+    await page.evaluate(index => {
+      document.querySelector(`[data-chapter="${index}"]`).scrollIntoView({ block: 'center', behavior: 'instant' });
+    }, stage);
     await page.waitForSelector(`.landing-story[data-phase="${stage}"]`);
-    await new Promise(resolve => setTimeout(resolve, 550));
+    // Let the browser paint the observed phase before comparing the four screenshots.
+    await page.evaluate(() => window.routingDraws.afterFrames(2));
     frames.push(Buffer.from(await scene.screenshot()).toString('base64'));
   }
   assert.equal(new Set(frames).size, 4, 'all four scroll stages render distinct frames');

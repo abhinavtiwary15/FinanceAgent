@@ -1,0 +1,11 @@
+# Official DPDP sources and commencement check
+
+**DRAFT FOR REVIEW BY A QUALIFIED ADVISER.** Source check on **11 December 2026**. This is a source map and commencement reading, with no conclusion about this firm's status, obligations or deadlines.
+
+| Source | Draft reading for adviser review |
+| --- | --- |
+| [Digital Personal Data Protection Act, 2023, Gazette text](https://www.meity.gov.in/static/uploads/2024/06/2bf1f0e9f04e6fb4f8fef35e82c42aa5.pdf) | Section 1(2) provides for notified commencement on different dates. See the separate commencement notification when assessing any section. |
+| [G.S.R. 843(E), commencement notification dated 13 November 2025](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf#page=2) | On its stated timetable, the immediate tranche and the one-year tranche had started by 11 December 2026. The one-year tranche is section 6(9) and section 27(1)(d). The core processing and safeguarding provisions of sections 3–5, most of section 6, and sections 7–17 are in the eighteen-month tranche, which had not arrived on that date. |
+| [G.S.R. 846(E), final Digital Personal Data Protection Rules, 2025](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf#page=24) | Rule 1 puts rules 1, 2 and 17–21 in the immediate tranche. Rule 4 is in the one-year tranche. By the stated schedule those tranches had begun by the review date. Rules 3, 5–16, 22 and 23 are in the eighteen-month tranche. Rule 7 is therefore outside the in-force tranche on that date under this Gazette schedule. Do not use its future timetable as the current incident deadline. |
+
+**UNVERIFIED for this engagement:** any later superseding notice or change affecting applicability, the full implications of the listed corrigendum, other reporting or records rules, contractual timelines, account-specific provider terms, approved legal basis, and the roles of the firm, client and providers. A qualified adviser should recheck the latest Gazette and the facts immediately before publishing the client notice, approving a retention schedule or setting incident clocks. Do not delay an internal escalation while that review is pending.

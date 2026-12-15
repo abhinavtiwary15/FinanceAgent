@@ -14,7 +14,11 @@ COPY pipeline/requirements.txt ./pipeline/requirements.txt
 RUN pip install --no-cache-dir -r pipeline/requirements.txt
 
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN npm run build && npm prune --omit=dev \
+    && groupadd --gid 10001 finagent \
+    && useradd --uid 10001 --gid finagent --create-home --shell /usr/sbin/nologin finagent \
+    && mkdir -p /tmp/decisionforge-data \
+    && chown -R finagent:finagent /app /tmp/decisionforge-data
 
 ENV PORT=3001 \
     NODE_ENV=production \
@@ -24,5 +28,6 @@ ENV PORT=3001 \
     DECISIONFORGE_DATA_DIR=/tmp/decisionforge-data \
     DECISIONFORGE_PYTHON=python3
 
+USER finagent
 EXPOSE 3001
 CMD ["node", "server.js"]

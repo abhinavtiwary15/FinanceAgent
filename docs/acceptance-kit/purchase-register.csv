@@ -1,0 +1,3 @@
+Invoice number,Vendor GSTIN,Vendor name,Invoice date,Taxable value,CGST,SGST,IGST
+INV-ACC-001,27AABCU9603R1ZM,Synthetic Horizon Logistics Pvt Ltd,2026-03-10,10000.00,0.00,0.00,1800.00
+INV-ACC-002,29AABCT1332L1Z4,Synthetic Kaveri Components LLP,2026-03-15,20000.00,1800.00,1800.00,0.00
