@@ -1,29 +1,71 @@
 # FinAgent
 
-FinAgent reconciles Purchase Register invoices against GSTR-2B, isolates data-quality exceptions, groups Input Tax Credit exposure by supplier risk, and supports human-approved agent case investigation and CA close-pack sign-off. The React + Vite web application (`/`, `/docs`, `/#/dashboard`, `/sign-in`), Node.js Express backend (`server/app.js`), and Python ingestion/scoring pipeline can run locally or on separate cloud/serverless targets.
+**A monthly GST close workspace for Indian chartered accountant firms.**
 
-Repository: <https://github.com/abhinavtiwary15/FinanceAgent>
+FinAgent helps associates reconcile each client’s purchase register against GSTR-2B, follow up with suppliers and hand the work to a CA for review. The reviewer can trace a decision back to the invoice, the statement and the evidence available at sign-off.
 
-## Quick Start (Interactive Demo — No Token Required)
+[Try the hosted demo](https://finagent-demo.onrender.com/) · [Watch the walkthrough](https://www.youtube.com/watch?v=-6n_JNX068A) · [Run locally](#run-locally) · [Read the tester guide](docs/tester-guide.md)
 
-Requires Node.js 24, Python 3.12, and SQLite 3.39+.
+> **Preview for evaluation.** Use synthetic records only. The demo uses a scripted investigation and a simulated mailbox. The hosted build may differ from this branch. Run locally to try the code in this checkout.
+
+## A supplier says they fixed an invoice. Can you close the case?
+
+A purchase appears in the books, but the invoice is missing from GSTR-2B. The supplier replies that they corrected it. That reply stops the reminder. The case stays open until the team checks fresh evidence.
+
+Try this from the **Firm Close Board** in the local demo.
+
+| Step | What to try | What to look for |
+| --- | --- | --- |
+| 1. Investigate | Choose **Open supplier case**. | Compare the purchase and statement evidence. Check the input tax credit (ITC) at risk. |
+| 2. Follow up | Review the first email and one reminder. Choose **Approve both messages**, then **Process queued actions**. | The approval covers the specific messages you reviewed. |
+| 3. Check the reply | Choose **Simulate supplier reply**, then **Load unchanged statement**. | The reminder stops. The missing invoice still needs attention. |
+| 4. Verify the correction | Choose **Load corrected statement**, review the match and select **Sign off and close**. | The corrected evidence supports closing this invoice case. |
+| 5. Review the period | Return to the board and choose **Review close pack**. Record what to carry forward, then **Sign this version**. | Download the PDF to see the evidence and decisions for that version. |
+
+Closing an invoice and signing a client’s period are separate decisions. If the evidence changes before sign-off, the reviewer must review the updated version.
+
+## What the team can do
+
+- **Manage client intake.** Track missing statements across clients, import purchase registers and GSTR-2B, and inspect accepted rows and exclusions. The TallyPrime path reads supported XML exports.
+- **Work through exceptions.** Use the ledger to find missing invoices, duplicates, timing differences and amount mismatches. Review data-quality flags separately from financial exposure.
+- **Prepare communications.** Draft supplier follow-ups and client explanations in English or Hindi. The backend fills monetary placeholders from the case record.
+- **Review the close.** Inspect case history, supplier activity and remaining exceptions. Keep the signed version of the close pack as PDF or JSON.
+
+### What the agent can decide
+
+The investigation agent can use up to five read-only steps to inspect the case, statement coverage, invoice differences, supplier history, prior periods and outreach status. It proposes a next action. A person approves outreach and a CA signs off.
+
+Office mode defaults to rules. Local Ollama and opt-in cloud Gemini require separate configuration. Failed model calls can fall back to rules or templates. Check the source shown for each result.
+
+See the [AI evaluation guide](docs/ai-eval.md), [local model setup](docs/local-ai-setup.md) and [data inventory](docs/privacy/inventory.md) before enabling a provider. The [verification register](docs/verification-register.md) tracks open checks, including real model performance, live Gmail and clean-PC installation.
+
+## Run locally
+
+Use **Node.js 24**, **Python 3.12** and **SQLite 3.39+**. Run the commands in a fresh Python virtual environment. The synthetic demo needs no API keys, BigQuery account or email credentials.
 
 ```sh
+git clone https://github.com/abhinavtiwary15/FinanceAgent.git
+cd FinanceAgent
 npm ci
 python -m pip install -r pipeline/requirements.txt
 npm run build
 npm run demo:agent
 ```
 
-Open the printed `http://127.0.0.1:<port>/#/close` URL directly. `npm run demo:agent` starts in synthetic `AUTH_MODE=open` mode (synthetic open-demo session, simulated mailbox, scripted planner, and **Reset demo** control). Production deployments use `AUTH_MODE=token` by default.
+Open the printed `http://127.0.0.1:<port>/#/close` address. Look for three cases covering a missing statement, a duplicate and a supplier investigation. Use **Reset demo** to start again or **Ctrl+C** to stop the server.
 
-### Windows desktop preview
+### Windows options
 
-After installing the development dependencies and building the frontend, run
-`npm run desktop:sample` to open a temporary synthetic office in Electron.
-It uses the local Node and Python development runtimes and the same scripted
-planner and simulated mailbox as the browser demo. Use sample records only.
-`npm run test:desktop` checks the close board in a hidden Electron window.
+| Goal | Command from the repository root |
+| --- | --- |
+| Launch the browser demo with setup assistance | `npm run try:demo` |
+| Try separate staff accounts and device pairing on one PC | `npm run try:office` |
+| Open a temporary sample office in Electron after building | `npm run desktop:sample` |
+
+For the first two commands, follow the [PowerShell 7.4+ setup guide](docs/tester-guide.md). For a separate office host, read the [host setup and recovery guide](desktop/office-host-readme.md).
+
+<details>
+<summary>Advanced Windows setup, network pairing and packaging</summary>
 
 ### Local office identity preview
 
@@ -117,37 +159,33 @@ initial user provisioning. The host creates encrypted offline backup files
 with a separate recovery passphrase. See
 [the host setup guide](desktop/office-host-readme.md).
 
-## Scripts
+</details>
 
-- `npm run server` / `npm run dev` — Run Express API (`:3001`) and Vite dev server (`:3000`, proxying `/api`)
-- `npm run build` — Build frontend bundle into `dist/`
-- `npm run start` — Start Express server (`server.js`)
-- `npm run lint` / `npm run typecheck` — Run ESLint and strict JS `tsc --noEmit`
-- `npm test` — Run Node (`tests/{api,agent,ingest,ui,e2e}`) and Python (`pytest`) suites
-- `npm run test:browser` — Run Chrome browser end-to-end tests (set `CHROME_PATH` if non-default)
-- `npm run test:demo` / `npm run test:pilot` — Run interactive Chrome demo and HTTPS pilot smoke suites
-- `npm run demo:agent -- --smoke` — Verify seeded synthetic close-board cases
+## Development
 
-## Project Structure
+The [React and Vite workspace](src/features/) talks to a [shared Express app](server/app.js). The [Python pipeline](pipeline/) parses source files and scores reconciliation results. The [desktop client](desktop/) connects staff to an office host.
 
-- `server.js`, `api/index.js` — Thin HTTP and Vercel serverless entry points
-- `server/` — Composition (`app.js`), centralized env config (`config/`), middleware, domain routers (`routes/`), services, stores, workers, AI adapters (`ai/`), and ingestion helpers (`ingest/`)
-- `src/` — Root shell plus domain-grouped `src/features/` and `src/shared/`
-- `pipeline/` — Python CSV/XLSX parser, canonical GST reconciler, BigQuery loader, and pytest suite
-- `tests/` — Domain-organized `api/`, `agent/`, `ingest/`, `ui/`, `browser/`, and `e2e/` suites
+| Command | Purpose |
+| --- | --- |
+| `npm run server` and `npm run dev` | Start the API and Vite in separate terminals for development. |
+| `npm run lint` and `npm run typecheck` | Check code style and types. |
+| `npm run contract:check` | Check the API contract against the generated specification. |
+| `npm test` | Run Node and Python tests. |
+| `npm run demo:agent -- --smoke` | Check the seeded demo without an interactive walkthrough. |
+| `npm run test:browser` and `npm run test:demo` | Exercise the workspace and demo in Chrome. |
 
-## Documentation
+See the [CI workflow](.github/workflows/ci.yml) for test dependencies and environment settings.
 
-- [Architecture & State Diagrams](docs/architecture.md)
-- [OpenAPI 3.1 Contract](docs/api/openapi.yaml) | [API Errors](docs/api/errors.md) | [API Changelog](docs/api/CHANGELOG.md)
-- [Technical Decisions Log](docs/decisions.md)
-- [Design System & Brand Tokens](docs/DESIGN.md)
-- [Tester Guide](docs/tester-guide.md)
+## Reference
+
+- [Architecture](docs/architecture.md) · [Technical decisions](docs/decisions.md) · [Design system](docs/DESIGN.md)
+- [OpenAPI contract](docs/api/openapi.yaml) · [API errors](docs/api/errors.md) · [API changelog](docs/api/CHANGELOG.md)
+- [Synthetic acceptance kit](docs/acceptance-kit/README.md) · [GST amendment handling](docs/gst-rules/amendments.md) · [Privacy gaps](docs/privacy/gaps.md)
 
 ## Contributors
 
 - Abhinav Tiwary
-- Kriti (`Kriti-here`)
+- Kriti Kumari ([Kriti-here](https://github.com/Kriti-here))
 
 ## License
 
