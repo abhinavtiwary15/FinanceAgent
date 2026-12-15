@@ -183,7 +183,11 @@ test('adversarial: validateCsv rejects corrupted header and ragged row columns',
   assert.throws(() => validateCsv(ragged), /CSV_RECORD_INCONSISTENT_FIELDS_LENGTH/i);
 });
 
-test('adversarial: collect-diagnostics.ps1 omits user profile path and secret patterns', () => {
+test('adversarial: collect-diagnostics.ps1 omits user profile path and secret patterns', t => {
+  if (process.platform !== 'win32') {
+    t.skip('Windows-only PowerShell 5.1 diagnostics script.');
+    return;
+  }
   const res = command('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', path.join(source, 'scripts/collect-diagnostics.ps1')], source);
   assert.equal(res.status, 0, res.stderr);
   const savedMatch = res.stdout.match(/Saved in OS temp:\s*(\S+)/);

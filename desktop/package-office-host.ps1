@@ -69,7 +69,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $root $folder) -Destination $app -Recurse
     }
     $null = New-Item -ItemType Directory -Path (Join-Path $app 'pipeline'), (Join-Path $app 'scripts')
-    foreach ($name in 'import_worker.py', 'risk_scorer.py', 'ingest_gstr2b.py', 'ingest_purchase_register.py', 'ingest_tally.py', 'validators.py', 'workbook_input.py') {
+    foreach ($name in 'import_worker.py', 'risk_scorer.py', 'ingest_gstr2b.py', 'gstr2b_adjustments.py', 'ingest_purchase_register.py', 'ingest_tally.py', 'validators.py', 'workbook_input.py') {
         Copy-Item -LiteralPath (Join-Path $root "pipeline/$name") -Destination (Join-Path $app 'pipeline')
     }
     foreach ($name in 'office-users.cjs', 'local-state.cjs', 'office-vault.cjs') {
