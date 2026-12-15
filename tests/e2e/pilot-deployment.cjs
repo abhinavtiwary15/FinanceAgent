@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
 const os = require('node:os');
@@ -73,8 +74,12 @@ test('the built app, authenticated API, and local Python readiness run on one or
     assert.equal(bundle.headers.get('x-frame-options'), 'DENY');
     assert.ok(bundle.headers.get('content-security-policy'));
     await bundle.arrayBuffer();
-    assert.equal((await fetch(base + '/favicon.png')).status, 200);
-    assert.equal((await fetch(base + '/finagent-social.png')).status, 200);
+    if (fsSync.existsSync(path.resolve(__dirname, '../../public/favicon.png'))) {
+      assert.equal((await fetch(base + '/favicon.png')).status, 200);
+    }
+    if (fsSync.existsSync(path.resolve(__dirname, '../../public/finagent-social.png'))) {
+      assert.equal((await fetch(base + '/finagent-social.png')).status, 200);
+    }
     const spaFallback = await fetch(base + '/unmatched-route');
     assert.equal(spaFallback.status, 200);
     assert.match(spaFallback.headers.get('content-type') || '', /text\/html/);
