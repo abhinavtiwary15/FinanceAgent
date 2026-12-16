@@ -4,7 +4,7 @@ const { createAiGateway } = require('../../server/ai/gateway');
 
 test('readiness rejection remains a draft rejection with one classifier and no model dispatch', async t => {
   const saved = Object.fromEntries(['FINAGENT_OLLAMA_URL', 'FINAGENT_OLLAMA_MODEL'].map(key => [key, process.env[key]]));
-  process.env.FINAGENT_OLLAMA_URL = 'http://127.0.0.1:11434';
+  process.env.FINAGENT_OLLAMA_URL = 'http://127.0.0.1:11434'; // portability-fixture: Fetch is mocked in this test.
   t.after(() => {
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key]; else process.env[key] = value;

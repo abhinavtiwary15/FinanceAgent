@@ -8,7 +8,8 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# The web container never launches the Electron desktop executable.
+RUN --mount=type=cache,target=/root/.npm ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
 
 COPY pipeline/requirements.txt ./pipeline/requirements.txt
 RUN pip install --no-cache-dir -r pipeline/requirements.txt

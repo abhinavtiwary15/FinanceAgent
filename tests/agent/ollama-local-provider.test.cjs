@@ -33,14 +33,14 @@ async function startFakeOllama(t, handler) {
 }
 
 test('resolveOllamaOrigin enforces loopback unless explicitly allow-listed', () => {
-  assert.equal(resolveOllamaOrigin('http://127.0.0.1:11434'), 'http://127.0.0.1:11434');
-  assert.equal(resolveOllamaOrigin('http://localhost:11434'), 'http://localhost:11434');
-  assert.throws(() => resolveOllamaOrigin('http://192.168.1.50:11434', ''), { message: 'non_loopback_ollama_denied' });
+  assert.equal(resolveOllamaOrigin('http://127.0.0.1:11434'), 'http://127.0.0.1:11434'); // portability-fixture: Pure URL parser inputs.
+  assert.equal(resolveOllamaOrigin('http://localhost:11434'), 'http://localhost:11434'); // portability-fixture: Pure URL parser inputs.
+  assert.throws(() => resolveOllamaOrigin('http://192.168.1.50:11434', ''), { message: 'non_loopback_ollama_denied' }); // portability-fixture: Pure URL parser inputs.
   assert.equal(
-    resolveOllamaOrigin('http://192.168.1.50:11434', 'http://192.168.1.50:11434'),
-    'http://192.168.1.50:11434'
+    resolveOllamaOrigin('http://192.168.1.50:11434', 'http://192.168.1.50:11434'), // portability-fixture: Pure URL parser inputs.
+    'http://192.168.1.50:11434' // portability-fixture: Pure URL parser inputs.
   );
-  assert.throws(() => resolveOllamaOrigin('ftp://127.0.0.1:11434'), { message: 'invalid_ollama_url' });
+  assert.throws(() => resolveOllamaOrigin('ftp://127.0.0.1:11434'), { message: 'invalid_ollama_url' }); // portability-fixture: Pure URL parser inputs.
 });
 
 test('hardwareCheck reports RAM, CPU cores, free disk, and CPU-only default', () => {
@@ -348,7 +348,7 @@ test('gateway readiness probe=false skips network, probe=true hits loopback GET 
 
 test('gateway local dispatch blocks non-loopback allowlist and HTTP redirects', async t => {
   const server = http.createServer((req, res) => {
-    res.writeHead(302, { location: 'http://127.0.0.1:9/redirected' }).end();
+    res.writeHead(302, { location: 'http://127.0.0.1:9/redirected' }).end(); // portability-fixture: The test explicitly rejects the redirect before any connection.
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   t.after(() => server.close());
@@ -372,7 +372,7 @@ test('gateway local dispatch blocks non-loopback allowlist and HTTP redirects', 
   assert.equal(redirected.source, 'template');
 
   // Non-loopback host even with env allowlist must be blocked by gateway allowlist: ''
-  process.env.FINAGENT_OLLAMA_URL = 'https://evil.example:11434';
+  process.env.FINAGENT_OLLAMA_URL = 'https://evil.example:11434'; // portability-fixture: The readiness check rejects this URL before any connection.
   process.env.FINAGENT_OLLAMA_ALLOWLIST = 'evil.example';
   const blocked = await ai.generate(invoice, 'vendor', 'en', 'firm-allow');
   assert.equal(blocked.source, 'template');

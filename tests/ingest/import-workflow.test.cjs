@@ -28,7 +28,7 @@ async function start(directory, { hosted = false, tenant = 'test-tenant', intake
     ACCESS_USERS_JSON: JSON.stringify([intake ? { ...user(token, tenant, [client, otherClient]), user_id: 'partner', case_role: 'ca' }
       : user(token, tenant, [client, otherClient])]),
     DECISIONFORGE_IMPORT_DIR: directory, DECISIONFORGE_CASE_DIR: directory,
-    DECISIONFORGE_INTAKE_ORIGIN: intake ? 'http://localhost:3000' : '',
+    DECISIONFORGE_INTAKE_ORIGIN: intake ? 'http://localhost:3000' : '', // portability-fixture: Allowed origin is a CORS assertion fixture; the test server uses an ephemeral port.
     DECISIONFORGE_TENANT: tenant, BIGQUERY_CREDENTIALS: 'disabled-for-test' },
   windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   let errors = '';

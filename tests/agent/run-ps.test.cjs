@@ -6,8 +6,8 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { runPowerShell } = require('../../scripts/run-ps.cjs');
 
-test('ISS-001/002 missing pwsh on fake PATH explains installation and exits 1', t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-pwsh-'));
+test('ISS-001/002 missing pwsh on fake PATH explains installation and exits 1', t => { // portability-fixture: Synthetic launcher names and paths, not host executables.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-pwsh-')); // portability-fixture: Synthetic launcher names and paths, not host executables.
   t.after(() => fs.rmdirSync(dir));
   const cli = path.join(__dirname, '../../scripts/run-ps.cjs');
   const child = spawnSync(process.execPath, [cli, 'scripts/try-demo.ps1'], {
@@ -21,8 +21,8 @@ test('ISS-001/002 missing pwsh on fake PATH explains installation and exits 1', 
   console.log(child.stderr.trim());
 });
 
-test('ISS-001/002 fake pwsh on PATH receives script arguments unchanged and reports exit', t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-pwsh-'));
+test('ISS-001/002 fake pwsh on PATH receives script arguments unchanged and reports exit', t => { // portability-fixture: Synthetic launcher names and paths, not host executables.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fake-pwsh-')); // portability-fixture: Synthetic launcher names and paths, not host executables.
   const exe = path.join(dir, process.platform === 'win32' ? 'pwsh.exe' : 'pwsh');
   fs.writeFileSync(exe, 'synthetic executable marker');
   t.after(() => { fs.unlinkSync(exe); fs.rmdirSync(dir); });
@@ -35,13 +35,13 @@ test('ISS-001/002 fake pwsh on PATH receives script arguments unchanged and repo
   assert.equal(resolved, exe);
   assert.deepEqual(forwarded, ['-NoProfile', '-File', ...args]);
   assert.equal(options.shell, false);
-  console.log('Fake pwsh received exact argument vector; exit 7 propagated.');
+  console.log('Fake pwsh received exact argument vector; exit 7 propagated.'); // portability-fixture: Synthetic launcher names and paths, not host executables.
 });
 
 test('ISS-001/002 Windows can use Program Files and Store execution aliases', t => {
-  const env = { Path: 'C:\\synthetic-path', ProgramFiles: 'C:\\synthetic-programs', LocalAppData: 'C:\\synthetic-local' };
-  const programs = 'C:\\synthetic-programs\\PowerShell\\7\\pwsh.exe';
-  const store = 'C:\\synthetic-local\\Microsoft\\WindowsApps\\pwsh.exe';
+  const env = { Path: 'C:\\synthetic-path', ProgramFiles: 'C:\\synthetic-programs', LocalAppData: 'C:\\synthetic-local' }; // portability-fixture: Synthetic launcher names and paths, not host executables.
+  const programs = 'C:\\synthetic-programs\\PowerShell\\7\\pwsh.exe'; // portability-fixture: Synthetic launcher names and paths, not host executables.
+  const store = 'C:\\synthetic-local\\Microsoft\\WindowsApps\\pwsh.exe'; // portability-fixture: Synthetic launcher names and paths, not host executables.
   for (const expected of [programs, store]) {
     const spawn = t.mock.fn((_exe, args) => ({ status: 0, stdout: args.includes('-Command') ? '7\n' : '' }));
     assert.equal(runPowerShell(['trial.ps1'], {

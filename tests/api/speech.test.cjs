@@ -155,8 +155,8 @@ test('R4: readiness validates model files & python dependency, minimal env strip
   // Minimal child env strips proxy and secret vars.
   const prevEnv = { ...process.env };
   t.after(() => { process.env = prevEnv; });
-  process.env.HTTP_PROXY = 'http://proxy.example:8080';
-  process.env.HTTPS_PROXY = 'http://proxy.example:8443';
+  process.env.HTTP_PROXY = 'http://proxy.example:8080'; // portability-fixture: Stripped proxy settings; the worker never receives these addresses.
+  process.env.HTTPS_PROXY = 'http://proxy.example:8443'; // portability-fixture: Stripped proxy settings; the worker never receives these addresses.
   process.env.HF_TOKEN = 'hf_secret';
   process.env.GEMINI_API_KEY = 'AIzaFakeKey';
   const childEnv = minimalChildEnv();

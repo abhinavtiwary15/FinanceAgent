@@ -161,10 +161,6 @@ test('policy changes cannot move an in-flight local investigation to cloud', asy
 });
 
 test('mixed planner sources persist in office case events, signed JSON, and PDF', async t => {
-  if (!require('node:fs').existsSync('public/fonts/NotoSansDevanagari.ttf')) {
-    t.skip('Skipped in public export: requires omitted public/fonts/NotoSansDevanagari.ttf.');
-    return;
-  }
   const fs = require('node:fs/promises');
   const os = require('node:os');
   const path = require('node:path');
@@ -258,19 +254,21 @@ test('mixed planner sources persist in office case events, signed JSON, and PDF'
   assert.ok(lines.some(line => /Step 1 .*local-model/.test(line)));
   assert.ok(lines.some(line => /Step 2 .*rules/.test(line)));
 
-  const pdfLines = [];
-  class InspectablePdf extends PDFDocument {
-    text(value, ...args) {
-      pdfLines.push(String(value));
-      return super.text(value, ...args);
+  await t.test('The PDF retains the planner provenance', async () => {
+    const pdfLines = [];
+    class InspectablePdf extends PDFDocument {
+      text(value, ...args) {
+        pdfLines.push(String(value));
+        return super.text(value, ...args);
+      }
     }
-  }
-  const pdf = createClosePackPdf(InspectablePdf, await fs.readFile('public/fonts/NotoSansDevanagari.ttf'), signed);
-  const finished = once(pdf, 'end');
-  pdf.resume();
-  pdf.end();
-  await finished;
-  assert.ok(pdfLines.some(line => /Step 1 .*local-model/.test(line)));
-  assert.ok(pdfLines.some(line => /Step 2 .*rules/.test(line)));
-  console.log('Office response, persisted case event, signed JSON digest and PDF agree on ' + sources.join(', '));
+    const pdf = createClosePackPdf(InspectablePdf, await fs.readFile('public/fonts/NotoSansDevanagari.ttf'), signed);
+    const finished = once(pdf, 'end');
+    pdf.resume();
+    pdf.end();
+    await finished;
+    assert.ok(pdfLines.some(line => /Step 1 .*local-model/.test(line)));
+    assert.ok(pdfLines.some(line => /Step 2 .*rules/.test(line)));
+  });
+  console.log('Office response, persisted case event, and signed JSON digest agree on ' + sources.join(', '));
 });

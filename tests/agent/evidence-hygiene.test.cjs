@@ -66,9 +66,9 @@ test('chat deduplicates CRLF and EOF whitespace, tolerates a missing copy, and r
 test('scanner reports path, username, host, email and key categories without printing matched text', t => {
   const { root, run } = fixture(t);
   const evidence = path.join(root, 'agents/evidence/fixture.txt');
-  const base = ['C:/Users/sample/Desktop/my_projects/DecisionForge/log.txt',
-    'C:\\Users\\sample\\.codex\\worktrees\\task-fixture\\DecisionForge\\stderr.txt',
-    'C:\\Users\\sample\\notes.txt', 'Person@sample.invalid', 'username=sample-user',
+  const base = ['C:/Users/sample/Desktop/my_projects/DecisionForge/log.txt', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
+    'C:\\Users\\sample\\.codex\\worktrees\\task-fixture\\DecisionForge\\stderr.txt', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
+    'C:\\Users\\sample\\notes.txt', 'Person@sample.invalid', 'username=sample-user', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
     'hostname=sample-machine', 'gh' + 'p_' + 'f'.repeat(30)].join('\n');
   fs.writeFileSync(evidence, base);
   const hits = inspect(base, identity);
@@ -89,7 +89,7 @@ test('exact legacy fingerprint permits CRLF but not edited or newly staged evide
   const { root, git } = fixture(t);
   const relative = 'agents/evidence/fixture.txt';
   const dest = path.join(root, relative);
-  const prior = 'At C:/Users/sample/note.txt\n';
+  const prior = 'At C:/Users/sample/note.txt\n'; // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
   fs.writeFileSync(dest, prior.replaceAll('\n', '\r\n'));
   fs.writeFileSync(path.join(root, 'agents/scrub-allowlist.json'), JSON.stringify({
     legacy: { [relative]: { sha256: fingerprint(prior), kinds: ['absolute-path'] } },

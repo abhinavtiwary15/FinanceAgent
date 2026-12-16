@@ -10,16 +10,19 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const { existsSync } = require('node:fs');
+const { findOpenSsl, findWindowsPowerShell } = require('../test-executables.cjs');
+const { chromePath, chromeSkip } = require('../chrome.cjs');
 const { officeDatabasePath, provisionOfficeUser } = require('../../server/auth/providers/office');
 const { createOfficeDevices } = require('../../server/auth/office-devices');
 const { inspectOfficeCertificate, privateOfficeOrigin, validateCertificatePin, matchesOfficeCertificate } =
   require('../../server/auth/office-transport');
 const runExecutable = promisify(execFile);
 
-async function verifyScheduledStartup(bundle, profile, origin, cert) {
+async function verifyScheduledStartup(powerShell, bundle, profile, origin, cert) {
   const scheduler = path.join(bundle, 'office-task.ps1');
   const args = ['-NoProfile', '-File', scheduler, '-ConfigPath', profile];
-  const invoke = action => execFileSync('powershell.exe', [...args, '-Action', action],
+  const invoke = action => execFileSync(powerShell, [...args, '-Action', action],
     { encoding: 'utf8', windowsHide: true, timeout: 20000 });
   const registration = invoke('Register');
   const task = /Registered (FinAgent Office [A-F0-9]{16})/.exec(registration)?.[1];
@@ -46,7 +49,7 @@ async function verifyScheduledStartup(bundle, profile, origin, cert) {
     console.log('Windows Task Scheduler registered, started, and gracefully stopped the packaged office host.');
   } finally {
     // The task name is generated from the disposable profile and restricted above.
-    execFileSync('powershell.exe', ['-NoProfile', '-Command',
+    execFileSync(powerShell, ['-NoProfile', '-Command',
       "$ErrorActionPreference='Stop'; $task = Get-ScheduledTask -TaskName '" + task + "'; " +
       "try { if ($task.State -eq 'Running') { Stop-ScheduledTask -InputObject $task } } " +
       "finally { Unregister-ScheduledTask -InputObject $task -Confirm:$false }"],
@@ -55,13 +58,15 @@ async function verifyScheduledStartup(bundle, profile, origin, cert) {
 }
 
 test('office join only accepts a private HTTPS origin and complete certificate fingerprints', () => {
-  assert.equal(privateOfficeOrigin('https://192.168.1.25:3443').origin, 'https://192.168.1.25:3443');
+  assert.equal(privateOfficeOrigin('https://192.168.1.25:3443').origin, 'https://192.168.1.25:3443'); // portability-fixture: Pure private-origin parser assertion.
   for (const url of ['http://192.168.1.25', 'https://example.com', 'https://8.8.8.8',
     'https://user@192.168.1.25', 'https://192.168.1.25/path']) assert.throws(() => privateOfficeOrigin(url));
   assert.throws(() => validateCertificatePin('AA:BB'));
 });
 
-test('office entry point serves the existing authenticated API over TLS and rejects other origins', { timeout: 90000 }, async t => {
+const openssl = findOpenSsl(process.env.FINAGENT_TEST_OPENSSL);
+test('office entry point serves the existing authenticated API over TLS and rejects other origins',
+  { timeout: 90000, skip: !openssl && 'OpenSSL unavailable. Set FINAGENT_TEST_OPENSSL to an installed executable.' }, async t => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'finagent-office-tls-'));
   let devices;
   t.after(async () => {
@@ -72,8 +77,6 @@ test('office entry point serves the existing authenticated API over TLS and reje
   const keyFile = path.join(directory, 'key.pem');
   const bindIp = process.env.FINAGENT_TEST_OFFICE_LAN_IP || '127.0.0.1';
   const wrongIp = bindIp === '127.0.0.1' ? '192.168.1.25' : '127.0.0.1';
-  const openssl = process.env.FINAGENT_TEST_OPENSSL || (process.platform === 'win32'
-    ? 'C:/Program Files/Git/usr/bin/openssl.exe' : 'openssl');
   execFileSync(openssl, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj',
     '/CN=FinAgent Office Test', '-addext', 'subjectAltName=IP:' + bindIp, '-keyout', keyFile, '-out', certFile],
   { windowsHide: true, stdio: 'ignore' });
@@ -105,9 +108,18 @@ test('office entry point serves the existing authenticated API over TLS and reje
   });
   const environment = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
     /^(PATH|PATHEXT|SYSTEMROOT|WINDIR|TEMP|TMP|HOME|USERPROFILE|APPDATA|LOCALAPPDATA)$/i.test(name)));
-  const bundle = process.env.FINAGENT_TEST_HOST_BUNDLE;
+  const requestedBundle = process.env.FINAGENT_TEST_HOST_BUNDLE;
+  const bundle = process.platform === 'win32' && requestedBundle && existsSync(requestedBundle) ? requestedBundle : undefined;
+  if (requestedBundle && !bundle) {
+    await t.test('Packaged Windows office host', { skip: 'An extracted Windows office host is unavailable.' }, () => {});
+  }
+  const verifyTask = process.env.FINAGENT_TEST_OFFICE_TASK === '1';
   const verifyLiveTask = process.env.FINAGENT_TEST_OFFICE_TASK_LIVE === '1';
-  if (verifyLiveTask) assert.ok(process.platform === 'win32' && bundle, 'Live Task Scheduler testing requires an extracted Windows office host');
+  const powerShell = bundle && (verifyTask || verifyLiveTask) ? findWindowsPowerShell() : undefined;
+  const powerShellSkip = !powerShell && 'Windows PowerShell and an extracted office host are required.';
+  if (!bundle && (verifyTask || verifyLiveTask)) {
+    await t.test('Office Task Scheduler', { skip: powerShellSkip }, () => {});
+  }
   const env = {
     ...environment, AUTH_MODE: 'office', DECISIONFORGE_TENANT: 'office-tls', DECISIONFORGE_DATA_DIR: directory,
     DECISIONFORGE_OFFICE_ORIGIN: origin, DECISIONFORGE_OFFICE_KEY: keyFile, DECISIONFORGE_OFFICE_CERT: certFile,
@@ -122,18 +134,20 @@ test('office entry point serves the existing authenticated API over TLS and reje
     const tls = execFileSync(node, [launcher, 'certificate'], { env, encoding: 'utf8' });
     assert.ok(tls.includes('Certificate SHA-256: ' + pinned));
     assert.ok(tls.includes('Certificate expires (UTC): ' + new Date(inspectOfficeCertificate(cert, bindIp).validTo).toISOString()));
-    if (process.env.FINAGENT_TEST_OFFICE_TASK === '1') {
-      const scheduler = path.join(bundle, 'office-task.ps1');
-      const settings = execFileSync('powershell.exe',
-        ['-NoProfile', '-File', scheduler, '-Action', 'Inspect', '-ConfigPath', env.FINAGENT_OFFICE_CONFIG],
-        { encoding: 'utf8' });
-      assert.deepEqual(JSON.parse(settings), { DisallowStartIfOnBatteries: false, StopIfGoingOnBatteries: false });
-      const definition = execFileSync('powershell.exe',
-        ['-NoProfile', '-File', scheduler, '-Action', 'Register', '-ConfigPath', env.FINAGENT_OFFICE_CONFIG, '-WhatIf'],
-        { encoding: 'utf8' });
-      assert.match(definition, /What if:.*Register startup task/);
-      console.log('Startup definition allows running on battery and keeps running when AC power drops.');
-      console.log('Windows Task Scheduler generated the office startup definition without registering it.');
+    if (verifyTask) {
+      await t.test('Windows startup task definition', { skip: powerShellSkip }, () => {
+        const scheduler = path.join(bundle, 'office-task.ps1');
+        const settings = execFileSync(powerShell,
+          ['-NoProfile', '-File', scheduler, '-Action', 'Inspect', '-ConfigPath', env.FINAGENT_OFFICE_CONFIG],
+          { encoding: 'utf8' });
+        assert.deepEqual(JSON.parse(settings), { DisallowStartIfOnBatteries: false, StopIfGoingOnBatteries: false });
+        const definition = execFileSync(powerShell,
+          ['-NoProfile', '-File', scheduler, '-Action', 'Register', '-ConfigPath', env.FINAGENT_OFFICE_CONFIG, '-WhatIf'],
+          { encoding: 'utf8' });
+        assert.match(definition, /What if:.*Register startup task/);
+        console.log('Startup definition allows running on battery and keeps running when AC power drops.');
+        console.log('Windows Task Scheduler generated the office startup definition without registering it.');
+      });
     }
     const recoveryInput = 'fixture-only packaged recovery phrase\n';
     const backup = path.join(directory, 'before-start.finagent-backup');
@@ -165,7 +179,9 @@ test('office entry point serves the existing authenticated API over TLS and reje
       await new Promise(resolve => occupiedPort.close(resolve));
     }
     if (verifyLiveTask) {
-      await verifyScheduledStartup(bundle, env.FINAGENT_OFFICE_CONFIG, origin, cert);
+      await t.test('Start and stop the real Windows startup task', { skip: powerShellSkip }, async () => {
+        await verifyScheduledStartup(powerShell, bundle, env.FINAGENT_OFFICE_CONFIG, origin, cert);
+      });
     }
   }
   function startHost(profile, expectedPin = pinned) {
@@ -191,17 +207,20 @@ test('office entry point serves the existing authenticated API over TLS and reje
     await ready;
     const staffExe = process.env.FINAGENT_TEST_STAFF_EXE;
     if (staffExe) {
-      const smoke = pin => runExecutable(path.resolve(staffExe), [
-        '--smoke', '--join=' + origin, '--pin=' + pin, '--enable-logging=stderr',
-      ], { timeout: 15000, windowsHide: true });
-      await assert.rejects(smoke('00:'.repeat(31) + '00'), error => {
-        assert.equal(error.code, 1, error.stderr);
-        assert.match(error.stderr, /ERR_(?:FAILED|CERT_[A-Z_]+).*\/office\/pair/);
-        return true;
+      const skip = (process.platform !== 'win32' || !existsSync(staffExe)) && 'The installed Windows staff launcher is unavailable.';
+      await t.test('Packaged staff launcher enforces the office certificate pin', { skip }, async () => {
+        const smoke = pin => runExecutable(path.resolve(staffExe), [
+          '--smoke', '--join=' + origin, '--pin=' + pin, '--enable-logging=stderr',
+        ], { timeout: 15000, windowsHide: true });
+        await assert.rejects(smoke('00:'.repeat(31) + '00'), error => {
+          assert.equal(error.code, 1, error.stderr);
+          assert.match(error.stderr, /ERR_(?:FAILED|CERT_[A-Z_]+).*\/office\/pair/);
+          return true;
+        });
+        const { stdout, stderr } = await smoke(pinned);
+        assert.match(stdout + stderr, /rendered the pinned office setup/);
+        console.log('Installed staff executable rejected a wrong fingerprint and rendered the pairing form with the correct fingerprint.');
       });
-      const { stdout, stderr } = await smoke(pinned);
-      assert.match(stdout + stderr, /rendered the pinned office setup/);
-      console.log('Installed staff executable rejected a wrong fingerprint and rendered the pairing form with the correct fingerprint.');
     }
     if (bundle) {
       assert.throws(() => execFileSync(node, [launcher, 'backup', path.join(directory, 'online-backup')], { env }),
@@ -270,60 +289,61 @@ test('office entry point serves the existing authenticated API over TLS and reje
     assert.equal(devices.revoke(devices.list()[0].id), true);
     assert.equal((await request({ Cookie: cookie })).body.code, 'DEVICE_PAIRING_REQUIRED');
     if (verifyBrowser || verifyHandoff) {
-      const puppeteer = require('puppeteer-core');
-      const spki = inspectOfficeCertificate(cert, address.hostname).publicKey.export({ type: 'spki', format: 'der' });
-      const browser = await puppeteer.launch({
-        executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-          ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
-        args: ['--no-sandbox', '--no-proxy-server',
-          '--ignore-certificate-errors-spki-list=' + createHash('sha256').update(spki).digest('base64')],
-      });
-      try {
-        const externalRequests = new Set();
-        async function signIn(accessKey, label) {
-          const context = await browser.createBrowserContext();
-          const page = await context.newPage();
-          await page.setRequestInterception(true);
-          page.on('request', request => {
-            const url = new URL(request.url());
-            if (['http:', 'https:'].includes(url.protocol) && url.origin !== origin) {
-              externalRequests.add(url.origin);
-              return request.abort('blockedbyclient');
-            }
-            return request.continue();
-          });
-          await page.goto(origin + '/office/pair');
-          await page.type('#pairing-code', devices.issue(label));
-          const [navigation] = await Promise.all([page.waitForNavigation(), page.click('button')]);
-          assert.equal(new URL(page.url()).pathname, '/sign-in',
-            'Pairing navigation ended at HTTP ' + navigation.status() + ' with origin ' +
-            String(navigation.request().headers().origin));
-          await page.waitForSelector('input[type=password]', { timeout: 8000 });
-          await page.type('input[type=password]', accessKey);
-          await page.click('button[type=submit]');
-          await page.waitForFunction(() => location.hash.startsWith('#/dashboard'), { timeout: 8000 });
-          return page;
-        }
-        const page = await signIn(key, 'Reviewer browser workstation');
-        await page.waitForFunction(() => document.body.innerText.includes('Private office · Local data only'));
-        const session = await page.evaluate(async () => {
-          const token = sessionStorage.getItem('decisionforge_session_token');
-          if (!token) return null;
-          const response = await fetch('/api/v1/session', { headers: { Authorization: 'Bearer ' + token } });
-          return response.json();
+      await t.test('Private office browser pairing and workflow', { skip: chromeSkip }, async () => {
+        const puppeteer = require('puppeteer-core');
+        const spki = inspectOfficeCertificate(cert, address.hostname).publicKey.export({ type: 'spki', format: 'der' });
+        const browser = await puppeteer.launch({
+          executablePath: chromePath,
+          args: ['--no-sandbox', '--no-proxy-server',
+            '--ignore-certificate-errors-spki-list=' + createHash('sha256').update(spki).digest('base64')],
         });
-        assert.equal(session?.user_id, 'reviewer');
-        console.log('Browser verified: pairing form → named staff sign-in → dashboard.');
-        if (verifyHandoff) {
-          const preparer = await signIn(preparerKey, 'Associate browser workstation');
-          handoff = await require('./office-close-handoff.cjs').exerciseHandoff(preparer, page);
-          if (bindIp !== '127.0.0.1') console.log('Two-role import completed over the host private network interface.');
+        try {
+          const externalRequests = new Set();
+          async function signIn(accessKey, label) {
+            const context = await browser.createBrowserContext();
+            const page = await context.newPage();
+            await page.setRequestInterception(true);
+            page.on('request', request => {
+              const url = new URL(request.url());
+              if (['http:', 'https:'].includes(url.protocol) && url.origin !== origin) {
+                externalRequests.add(url.origin);
+                return request.abort('blockedbyclient');
+              }
+              return request.continue();
+            });
+            await page.goto(origin + '/office/pair');
+            await page.type('#pairing-code', devices.issue(label));
+            const [navigation] = await Promise.all([page.waitForNavigation(), page.click('button')]);
+            assert.equal(new URL(page.url()).pathname, '/sign-in',
+              'Pairing navigation ended at HTTP ' + navigation.status() + ' with origin ' +
+              String(navigation.request().headers().origin));
+            await page.waitForSelector('input[type=password]', { timeout: 8000 });
+            await page.type('input[type=password]', accessKey);
+            await page.click('button[type=submit]');
+            await page.waitForFunction(() => location.hash.startsWith('#/dashboard'), { timeout: 8000 });
+            return page;
+          }
+          const page = await signIn(key, 'Reviewer browser workstation');
+          await page.waitForFunction(() => document.body.innerText.includes('Private office · Local data only'));
+          const session = await page.evaluate(async () => {
+            const token = sessionStorage.getItem('decisionforge_session_token');
+            if (!token) return null;
+            const response = await fetch('/api/v1/session', { headers: { Authorization: 'Bearer ' + token } });
+            return response.json();
+          });
+          assert.equal(session?.user_id, 'reviewer');
+          console.log('Browser verified: pairing form → named staff sign-in → dashboard.');
+          if (verifyHandoff) {
+            const preparer = await signIn(preparerKey, 'Associate browser workstation');
+            handoff = await require('./office-close-handoff.cjs').exerciseHandoff(preparer, page);
+            if (bindIp !== '127.0.0.1') console.log('Two-role import completed over the host private network interface.');
+          }
+          assert.deepEqual([...externalRequests], [], 'The office workflow must not request external browser resources');
+          console.log('Office browser sessions made no external HTTP requests with non-host traffic blocked.');
+        } finally {
+          await browser.close();
         }
-        assert.deepEqual([...externalRequests], [], 'The office workflow must not request external browser resources');
-        console.log('Office browser sessions made no external HTTP requests with non-host traffic blocked.');
-      } finally {
-        await browser.close();
-      }
+      });
     }
     if (bundle) {
       const status = execFileSync(node, [launcher, 'status'], { env, encoding: 'utf8' });

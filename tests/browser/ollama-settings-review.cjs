@@ -4,10 +4,11 @@ const path = require('node:path');
 const { once } = require('node:events');
 const express = require('express');
 const puppeteer = require('puppeteer-core');
+const { chromePath, chromeSkip } = require('../chrome.cjs');
 const root = process.env.T011_REVIEW_ROOT || path.resolve(__dirname, '../..');
 const { createHealthHandlers } = require(path.join(root, 'server/routes/health'));
 
-test('Chrome shows one CA policy form and keeps associates read-only', { timeout: 45000 }, async () => {
+test('Chrome shows one CA policy form and keeps associates read-only', { timeout: 45000, skip: chromeSkip }, async () => {
   const app = express();
   app.use(express.json());
   let mode = 'rules';
@@ -66,8 +67,7 @@ test('Chrome shows one CA policy form and keeps associates read-only', { timeout
   }
   try {
     browser = await puppeteer.launch({
-      executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-        ? path.join(process.env.ProgramFiles || 'C:/Program Files', 'Google/Chrome/Application/chrome.exe') : '/usr/bin/google-chrome'),
+      executablePath: chromePath,
       args: ['--no-sandbox', '--disable-setuid-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
       headless: true,
     });

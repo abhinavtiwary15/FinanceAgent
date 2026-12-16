@@ -6,8 +6,9 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const puppeteer = require('puppeteer-core');
+const { chromePath, chromeSkip } = require('../chrome.cjs');
 
-test('a judge can run the bundled synthetic demonstration in Chrome', { timeout: 45000 }, async () => {
+test('a judge can run the bundled synthetic demonstration in Chrome', { timeout: 45000, skip: chromeSkip }, async () => {
   const child = spawn(process.execPath, ['scripts/agent-demo.cjs'], {
     stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true,
   });
@@ -26,8 +27,7 @@ test('a judge can run the bundled synthetic demonstration in Chrome', { timeout:
       });
     });
     browser = await puppeteer.launch({
-      executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-        ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+      executablePath: chromePath,
       args: ['--no-sandbox', '--disable-setuid-sandbox'], headless: true,
     });
     const page = await browser.newPage();

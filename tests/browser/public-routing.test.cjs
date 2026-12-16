@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
-const { existsSync } = require('node:fs');
 const { resolve } = require('node:path');
 const test = require('node:test');
 const express = require('express');
 const puppeteer = require('puppeteer-core');
+const { chromePath, chromeSkip } = require('../chrome.cjs');
 const { token, demoClients } = require('../access-fixtures.cjs');
 
 const landingHeading = 'Where complexity becomes clarity.';
@@ -23,8 +23,7 @@ async function openSite(t, app) {
   }));
 
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    executablePath: chromePath,
     args: ['--no-sandbox', '--disable-setuid-sandbox', '--touch-events=disabled', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     headless: true,
   });
@@ -55,7 +54,7 @@ test('entry routing gives intake precedence and preserves staff hashes and landi
     { surface: 'documentation', guide: 'agent-investigation' });
 });
 
-test('public, staff and intake surfaces stay isolated across sign-in and history navigation', { timeout: 60000 }, async t => {
+test('public, staff and intake surfaces stay isolated across sign-in and history navigation', { timeout: 60000, skip: chromeSkip }, async t => {
   const intakeToken = 'x'.repeat(43);
   const client = demoClients[0];
   const app = express();
@@ -173,7 +172,9 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   assert(bundles.some(path => /\/LandingPage-/.test(path)));
   assert(bundles.every(path => !/\/(StaffWorkspace|ClientIntake|FinancialLedgerScene)-/.test(path)));
   assert.equal(await page.$('.landing-art canvas'), null, 'reduced motion should not create a WebGL canvas');
-  await page.waitForFunction(() => document.querySelector('.landing-art-fallback')?.naturalWidth > 0);
+  await t.test('Reduced-motion ledger fallback loads', async () => {
+    await page.waitForFunction(() => document.querySelector('.landing-art-fallback')?.naturalWidth > 0);
+  });
   const metadata = await page.evaluate(() => ({
     title: document.title,
     description: document.querySelector('meta[name=description]')?.content,
@@ -184,14 +185,14 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   assert.deepEqual(metadata, {
     title: brand.browserTitle,
     description: brand.description,
-    canonical: brand.publicUrl,
+    canonical: origin + '/',
     social: {
       'og:type': 'website',
       'og:site_name': brand.name,
       'og:title': brand.browserTitle,
       'og:description': brand.description,
-      'og:url': brand.publicUrl,
-      'og:image': new URL(brand.logo.socialImage, brand.publicUrl).href,
+      'og:url': origin + '/',
+      'og:image': new URL(brand.logo.socialImage, origin).href,
       'og:image:alt': brand.logo.socialImageAlt,
       'og:image:width': '1200',
       'og:image:height': '630',
@@ -232,12 +233,12 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
     assert.deepEqual(await appearance(), updated);
     if (route === '/product') {
       await page.locator('::-p-aria([name="Invoice Case"][role="button"])').click();
-      if (existsSync(resolve(__dirname, '../../public/landing/product-invoice.webp'))) {
+      await t.test('Invoice Case screenshot loads', async () => {
         await page.waitForFunction(() => {
           const image = document.querySelector('#public-workspace-screen img');
           return image?.src.endsWith('/product-invoice.webp') && image.complete && image.naturalWidth > 0;
         });
-      }
+      });
     }
     if (route === '/agents') {
       await page.locator('::-p-aria([name="Obtain CA approval"][role="button"])').click();
@@ -330,7 +331,9 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await traverse('back', landingHeading);
   // A restored page can retain intercepted request IDs in Chrome. Wait for the
   // rendered preview instead of DevTools' aggregate request counter.
-  await page.waitForFunction(() => document.querySelector('.landing-art-fallback')?.naturalWidth > 0);
+  await t.test('Returned landing page loads its fallback image', async () => {
+    await page.waitForFunction(() => document.querySelector('.landing-art-fallback')?.naturalWidth > 0);
+  });
   assert.equal(apiRequests.filter(path => path === '/api/v1/session').length, 2);
   await traverse('forward', 'GST Reconciliation Console');
   await page.click('.df-dock-button[aria-label="Reconciliation"]');
@@ -446,7 +449,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   assert.equal(await page.evaluate(() => sessionStorage.getItem('decisionforge_session_token')), null);
 });
 
-test('mobile navigation stays public and landing motion renders, falls back and replays', { timeout: 60000 }, async t => {
+test('mobile navigation stays public and landing motion renders, falls back and replays', { timeout: 60000, skip: chromeSkip }, async t => {
   // Run the software WebGL workload in its own document and browser, after routing finishes.
   const app = express();
   app.use(express.static(resolve('dist')));
@@ -580,7 +583,9 @@ test('mobile navigation stays public and landing motion renders, falls back and 
   await page.evaluate(() => document.querySelector('.landing-scene-canvas canvas')
     .dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
   await page.waitForSelector('.landing-art-viewport[data-live="false"]');
-  assert.equal(await page.$eval('.landing-art-fallback', image => image.complete && image.naturalWidth > 0), true);
+  await t.test('Ledger fallback loads after WebGL context loss', async () => {
+    assert.equal(await page.$eval('.landing-art-fallback', image => image.complete && image.naturalWidth > 0), true);
+  });
 
   const observeHero = await page.evaluateOnNewDocument(() => {
     const observer = new MutationObserver(() => {

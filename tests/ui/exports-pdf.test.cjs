@@ -2,14 +2,11 @@ const assert = require('node:assert/strict');
 const { parse } = require('csv-parse/sync');
 const fs = require('node:fs');
 const test = require('node:test');
+const devanagariFont = 'public/fonts/NotoSansDevanagari.ttf';
 const { createHash } = require('node:crypto');
 const PDFDocument = require('pdfkit');
 
 test('signed working paper verifies the saved digest and retains every source row and case decision', async t => {
-  if (!fs.existsSync('public/fonts/NotoSansDevanagari.ttf')) {
-    t.skip('Skipped in public export: requires omitted public/fonts/NotoSansDevanagari.ttf.');
-    return;
-  }
   const { verifySignedClosePack, closePackSections, createClosePackPdf } = await import('../../src/features/close/close-pack-pdf.mjs');
   const rows = Array.from({ length: 28 }, (_, index) => ({
     invoice_number: 'IN-' + index, vendor_gstin: '07AAAAA0000A1Z5',
@@ -44,32 +41,34 @@ test('signed working paper verifies the saved digest and retains every source ro
   assert.match(sections.get('Reconciliation rows').at(-1).join(' '), /register-row-27.*statement-row-27/);
   assert.match(sections.get('Case decisions and correspondence')[0].join(' '), /supplier reply/);
 
-  const font = fs.readFileSync('public/fonts/NotoSansDevanagari.ttf');
-  const doc = createClosePackPdf(PDFDocument, font, record);
-  const chunks = [];
-  const pdf = new Promise((resolve, reject) => {
-    doc.on('data', chunk => chunks.push(chunk));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-  });
-  doc.end();
-  assert.match((await pdf).toString('binary'), /%PDF-.*\n[\s\S]*\/FontFile2\b/);
-  const printed = [];
-  class InspectablePdf extends PDFDocument {
-    text(value, ...args) {
-      printed.push(String(value));
-      return super.text(value, ...args);
+  await t.test('Signed working paper embeds the font and prints qualifications', async () => {
+    const font = fs.readFileSync(devanagariFont);
+    const doc = createClosePackPdf(PDFDocument, font, record);
+    const chunks = [];
+    const pdf = new Promise((resolve, reject) => {
+      doc.on('data', chunk => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+    });
+    doc.end();
+    assert.match((await pdf).toString('binary'), /%PDF-.*\n[\s\S]*\/FontFile2\b/);
+    const printed = [];
+    class InspectablePdf extends PDFDocument {
+      text(value, ...args) {
+        printed.push(String(value));
+        return super.text(value, ...args);
+      }
     }
-  }
-  const qualified = createClosePackPdf(InspectablePdf, font, {
-    ...record, carry_period: null, disposition: 'Review the excluded supplier document manually.',
-    payload: { ...payload, coverage_qualification: { unsupported_rows: 1, description: 'One unsupported source row excluded' } },
+    const qualified = createClosePackPdf(InspectablePdf, font, {
+      ...record, carry_period: null, disposition: 'Review the excluded supplier document manually.',
+      payload: { ...payload, coverage_qualification: { unsupported_rows: 1, description: 'One unsupported source row excluded' } },
+    });
+    qualified.resume();
+    qualified.end();
+    assert.match(printed.join('\n'), /Qualified close working paper[\s\S]*One unsupported source row excluded[\s\S]*Review the excluded supplier document manually/);
+    assert.match(printed.join('\n'), /GSTR-3B Table 4\(A\)\(5\) cross-check[\s\S]*Synthetic portal computation[\s\S]*Difference ₹0\.01[\s\S]*Variance investigated/);
+    console.log('Signed working paper: verified digest | retained all 28 rows and case evidence | embedded font');
   });
-  qualified.resume();
-  qualified.end();
-  assert.match(printed.join('\n'), /Qualified close working paper[\s\S]*One unsupported source row excluded[\s\S]*Review the excluded supplier document manually/);
-  assert.match(printed.join('\n'), /GSTR-3B Table 4\(A\)\(5\) cross-check[\s\S]*Synthetic portal computation[\s\S]*Difference ₹0\.01[\s\S]*Variance investigated/);
-  console.log('Signed working paper: verified digest | retained all 28 rows and case evidence | embedded font');
 });
 
 test('G03 hash routes round-trip screen and reconciliation identity', async () => {
@@ -111,39 +110,38 @@ test('H08 exports the captured snapshot with BOM, formula escaping and no mislab
 });
 
 test('H08 PDF embeds the font and report types preserve distinct data', async t => {
-  if (!fs.existsSync('public/fonts/NotoSansDevanagari.ttf')) {
-    t.skip('Skipped in public export: requires omitted public/fonts/NotoSansDevanagari.ttf.');
-    return;
-  }
   const PDFDocument = require('pdfkit');
   const { reportSections, createReportPdf } = await import('../../src/features/reports/reports.mjs');
-  class UncompressedPdf extends PDFDocument {
-    constructor(options) { super({ ...options, compress: false }); }
-  }
-  const font = fs.readFileSync('public/fonts/NotoSansDevanagari.ttf');
   const data = {
     clients: Array.from({ length: 11 }, () => ({ client_gstin: '29BBBBB1111B2Z6' })),
     trend: Array.from({ length: 13 }, () => ({ filing_period: '2025-11' })),
     distribution: [], rows: [{ invoice_number: 'IN-1', vendor_name: 'हिन्दी ग्राहक', validation_error: 'जानकारी जाँचें' }],
   };
   assert.deepEqual(reportSections('summary', data).slice(0, 2).map(([, list]) => list.length), [11, 13]);
-  const titles = [];
-  for (const type of ['summary', 'detailed', 'compliance', 'quality']) {
-    titles.push(reportSections(type, data)[0][0]);
-    const doc = createReportPdf(UncompressedPdf, font, { type, data, profile: { name: 'श्रद्धा शर्मा' } });
-    const chunks = [];
-    const pdf = new Promise((resolve, reject) => {
-      doc.on('data', chunk => chunks.push(chunk));
-      doc.on('end', () => resolve(Buffer.concat(chunks).toString('binary')));
-      doc.on('error', reject);
-    });
-    doc.end();
-    const binary = await pdf;
-    assert.ok(binary.startsWith('%PDF-'));
-    assert.match(binary, /\/FontFile2\b/);
-    assert.match(binary, /\/ToUnicode\b/);
-    assert.match(binary, /\/ActualText\b/);
-  }
+  const types = ['summary', 'detailed', 'compliance', 'quality'];
+  const titles = types.map(type => reportSections(type, data)[0][0]);
   assert.equal(new Set(titles).size, 4);
-  console.log('PDF:', titles.join(' | '), '| FontFile2 + ToUnicode + ActualText | 11 clients and 13 filing periods');
+
+  await t.test('Report PDFs embed the font and retain Unicode text', async () => {
+    class UncompressedPdf extends PDFDocument {
+      constructor(options) { super({ ...options, compress: false }); }
+    }
+    const font = fs.readFileSync(devanagariFont);
+    for (const type of types) {
+      const doc = createReportPdf(UncompressedPdf, font, { type, data, profile: { name: 'श्रद्धा शर्मा' } });
+      const chunks = [];
+      const pdf = new Promise((resolve, reject) => {
+        doc.on('data', chunk => chunks.push(chunk));
+        doc.on('end', () => resolve(Buffer.concat(chunks).toString('binary')));
+        doc.on('error', reject);
+      });
+      doc.end();
+      const binary = await pdf;
+      assert.ok(binary.startsWith('%PDF-'));
+      assert.match(binary, /\/FontFile2\b/);
+      assert.match(binary, /\/ToUnicode\b/);
+      assert.match(binary, /\/ActualText\b/);
+    }
+    console.log('PDF:', titles.join(' | '), '| FontFile2 + ToUnicode + ActualText | 11 clients and 13 filing periods');
+  });
 });

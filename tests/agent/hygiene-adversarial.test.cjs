@@ -84,7 +84,7 @@ test('adversarial chat normalization: mixed CRLF and EOF whitespace pass; intern
 test('adversarial scanner: detects paths, emails, tokens, machine name without printing matched values, and enforces exact legacy sha256', t => {
   const host = os.hostname();
   const sample = [
-    'win=C:\\Users\\alice_synth\\Desktop\\secret.txt',
+    'win=C:\\Users\\alice_synth\\Desktop\\secret.txt', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
     'posix=/home/alice_synth/project/file.txt',
     'email=alice.synth@example.invalid',
     'url_user=https://alice.synth:pw@example.invalid/repo',
@@ -119,7 +119,7 @@ test('adversarial scanner: detects paths, emails, tokens, machine name without p
   // Exact fingerprint check: editing one legacy file by 1 char makes it blocked again
   const { dir, git, run } = makeRepo(t);
   const rel = 'agents/chat/20261211T000000002Z-codex-T-018-HANDOFF.md';
-  const origContent = 'Path: C:\\Users\\alice_synth\\Desktop\\file.txt\n';
+  const origContent = 'Path: C:\\Users\\alice_synth\\Desktop\\file.txt\n'; // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
   fs.writeFileSync(path.join(dir, rel), origContent);
   fs.writeFileSync(path.join(dir, 'agents/scrub-allowlist.json'), JSON.stringify({
     legacy: { [rel]: { sha256: scrub.fingerprint(origContent), kinds: ['absolute-path'] } },

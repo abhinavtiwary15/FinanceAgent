@@ -233,11 +233,11 @@ test('c: scrub scanner detects UNC paths and forward-slash Windows drive paths w
   const uncSample = [
     'Backup target: \\\\synth-filesrv\\finance_share\\gst\\2026\\pack.json',
     'IP UNC: \\\\192.168.10.20\\audit\\notes.txt',
-    'Forward drive: D:/synthetic/exports/report.csv',
+    'Forward drive: D:/synthetic/exports/report.csv', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
     'Extended UNC: \\\\?\\UNC\\synth-filesrv\\share\\doc.txt',
     'Other SMB: //synth-filesrv/share/other_user/doc.txt',
-    'Colon UNC: path:\\\\synth-filesrv\\share\\doc.txt',
-    'Colon drive: path:D:\\synthetic\\doc.txt',
+    'Colon UNC: path:\\\\synth-filesrv\\share\\doc.txt', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
+    'Colon drive: path:D:\\synthetic\\doc.txt', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
     'Colon temp: path:/tmp/synthetic/doc.txt',
     'Safe URL: https://example.invalid/finance/report.csv',
     'Safe pipe: \\\\.\\pipe\\finagent-office-0000',
@@ -338,8 +338,8 @@ test('device-namespace file paths are scrubbed while pipes and URLs remain intac
 
 test('adversarial: slash-normalized device drive and mixed-separator device UNC paths are flagged', () => {
   const samples = [
-    '//./C:/synthetic/report.csv',
-    '//?/D:/synthetic/notes.txt',
+    '//./C:/synthetic/report.csv', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
+    '//?/D:/synthetic/notes.txt', // portability-fixture: Literal sample for the path scrubber, with no filesystem access.
     '//./UNC/synth-srv/share/doc.txt',
     '\\\\.\\pipe\\docker_engine',
     'https://example.invalid/a/b',

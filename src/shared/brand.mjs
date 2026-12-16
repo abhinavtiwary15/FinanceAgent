@@ -10,7 +10,6 @@ export const brand = {
   tagline,
   description,
   browserTitle: name,
-  publicUrl: 'https://finagent-demo.onrender.com/',
   repositoryUrl: 'https://github.com/abhinavtiwary15/FinanceAgent',
   logo: {
     favicon: '/favicon.png',

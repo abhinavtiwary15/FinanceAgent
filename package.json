@@ -44,7 +44,9 @@
     "agent:scrub-check": "node agents/bin/scrub.cjs",
     "agent:setup": "node agents/bin/coord.cjs setup",
     "gate": "node agents/bin/coord.cjs gate",
-    "eval:ai": "node tests/ai-eval/run.cjs"
+    "eval:ai": "node tests/ai-eval/run.cjs",
+    "check:portability": "node scripts/check-portability.cjs",
+    "verify-export": "node scripts/verify-export.cjs"
   },
   "keywords": [],
   "author": "",

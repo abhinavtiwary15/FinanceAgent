@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs/promises');
-const fsSync = require('node:fs');
+const { findOpenSsl } = require('../test-executables.cjs');
 const http = require('node:http');
 const https = require('node:https');
 const os = require('node:os');
@@ -74,11 +74,10 @@ test('the built app, authenticated API, and local Python readiness run on one or
     assert.equal(bundle.headers.get('x-frame-options'), 'DENY');
     assert.ok(bundle.headers.get('content-security-policy'));
     await bundle.arrayBuffer();
-    if (fsSync.existsSync(path.resolve(__dirname, '../../public/favicon.png'))) {
-      assert.equal((await fetch(base + '/favicon.png')).status, 200);
-    }
-    if (fsSync.existsSync(path.resolve(__dirname, '../../public/finagent-social.png'))) {
-      assert.equal((await fetch(base + '/finagent-social.png')).status, 200);
+    for (const asset of ['/favicon.png', '/finagent-social.png']) {
+      await t.test(asset + ' returns HTTP 200', async () => {
+        assert.equal((await fetch(base + asset)).status, 200);
+      });
     }
     const spaFallback = await fetch(base + '/unmatched-route');
     assert.equal(spaFallback.status, 200);
@@ -120,15 +119,15 @@ function multipart(filename, contentType, contents) {
   };
 }
 
-test('an HTTPS gateway preserves scoped client intake and reconciliation across backend restart', { timeout: 30000 }, async () => {
+const openssl = findOpenSsl(process.env.OPENSSL_PATH);
+test('an HTTPS gateway preserves scoped client intake and reconciliation across backend restart',
+  { timeout: 30000, skip: !openssl && 'OpenSSL unavailable. Set OPENSSL_PATH to an installed executable.' }, async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'df-pilot-tls-'));
   let pilot;
   let gateway;
   try {
     const keyFile = path.join(directory, 'fixture.key');
     const certFile = path.join(directory, 'fixture.crt');
-    const openssl = process.env.OPENSSL_PATH || (process.platform === 'win32'
-      ? path.join(process.env.ProgramFiles || 'C:/Program Files', 'Git', 'usr', 'bin', 'openssl.exe') : 'openssl');
     execFileSync(openssl, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
       '-subj', '/CN=FinAgent Pilot Fixture', '-addext', 'subjectAltName=IP:127.0.0.1',
       '-keyout', keyFile, '-out', certFile], { stdio: 'pipe', windowsHide: true, timeout: 8000 });

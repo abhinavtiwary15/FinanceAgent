@@ -165,7 +165,7 @@ test('all OpenAPI 3.1 documented routes validate headers, happy paths, bad input
     DEMO_MODE: 'false',
     ACCESS_USERS_JSON: accessUsers,
     DECISIONFORGE_TENANT: 'firm-a',
-    DECISIONFORGE_INTAKE_ORIGIN: 'http://127.0.0.1:3000',
+    DECISIONFORGE_INTAKE_ORIGIN: 'http://127.0.0.1:3000', // portability-fixture: Allowed origin is a CORS assertion fixture; the test server uses an ephemeral port.
     BIGQUERY_PROJECT_ID: 'contract-bq-fixture',
     BIGQUERY_DATASET: 'gst_notices',
     GEMINI_API_KEY: '',

@@ -4,6 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const puppeteer = require('puppeteer-core');
+const { chromePath, chromeSkip } = require('../chrome.cjs');
 const { once } = require('node:events');
 const test = require('node:test');
 
@@ -22,7 +23,26 @@ const rowList = Array.from({ length: 50 }, (_, index) => ({
   reconciliation_id: index.toString(16).padStart(64, '0'),
 }));
 
-test('G01–G04 H08 browser scoping, pagination, hash history, dialog, clipboard and real exports', { timeout: 60000 }, async t => {
+function collectDemoErrors(page, requestedPaths = []) {
+  const consoleErrors = [];
+  const pageErrors = [];
+  const badResponses = [];
+  page.on('console', msg => {
+    if (msg.type() !== 'error') return;
+    consoleErrors.push(msg.text());
+  });
+  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('response', res => {
+    const pathname = new URL(res.url()).pathname;
+    if (pathname.startsWith('/api/')) requestedPaths.push(res.status() + ' ' + pathname);
+    if (res.status() >= 400) {
+      badResponses.push(res.status() + ' ' + pathname);
+    }
+  });
+  return { consoleErrors, pageErrors, badResponses };
+}
+
+test('G01–G04 H08 browser scoping, pagination, hash history, dialog, clipboard and real exports', { timeout: 60000, skip: chromeSkip }, async t => {
   const app = express();
   const mockApi = express.Router();
   mockApi.get('/client-intake', (req, res) => req.get('Authorization') === 'Intake ' + 'x'.repeat(43)
@@ -184,8 +204,7 @@ test('G01–G04 H08 browser scoping, pagination, hash history, dialog, clipboard
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    executablePath: chromePath,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
     headless: true,
   });
@@ -388,11 +407,14 @@ test('G01–G04 H08 browser scoping, pagination, hash history, dialog, clipboard
   assert.ok(await page.$eval('form button[type=submit]', button => button.disabled));
   await page.select('#report-client', client);
   await page.select('#report-type', 'detailed');
-  await button('Generate PDF');
-  const pdf = await download('.pdf');
-  assert.ok(pdf.toString('binary').startsWith('%PDF-'));
-  assert.ok(pdf.toString('binary').includes('/FontFile2'));
-  if (process.env.DF_PDF_EVIDENCE_PATH) await fs.writeFile(process.env.DF_PDF_EVIDENCE_PATH, pdf);
+  await t.test('Report PDF downloads with the embedded font', async () => {
+    await button('Generate PDF');
+    const pdf = await download('.pdf');
+    assert.ok(pdf.toString('binary').startsWith('%PDF-'));
+    assert.ok(pdf.toString('binary').includes('/FontFile2'));
+    console.log('Browser Chrome downloaded', pdf.length, 'PDF bytes with an embedded font');
+    if (process.env.DF_PDF_EVIDENCE_PATH) await fs.writeFile(process.env.DF_PDF_EVIDENCE_PATH, pdf);
+  });
   await page.select('main select', 'local');
   await visible('Reports & Analytics · Imported locally');
   await visible('1 classified invoices');
@@ -607,10 +629,10 @@ test('G01–G04 H08 browser scoping, pagination, hash history, dialog, clipboard
   await visible('Received · Receipt fixture-receipt');
   assert.equal(await page.evaluate(() => document.body.innerText.includes('Sign in to FinAgent')), false);
   console.log('Chrome client upload page rendered the scoped receipt without a firm session.');
-  console.log('Browser Chrome downloads:', csv.length, 'CSV bytes,', pdf.length, 'PDF bytes and embedded font');
+  console.log('Browser Chrome downloaded', csv.length, 'CSV bytes');
 });
 
-test('F-048 demo mode skips unavailable endpoints with calm states and zero console errors on every demo route', { timeout: 45000 }, async t => {
+test('F-048 demo mode skips unavailable endpoints with calm states and zero console errors on every demo route', { timeout: 45000, skip: chromeSkip }, async t => {
   const { token, user, demoClients } = require('../access-fixtures.cjs');
   const { createApp } = require('../../server/app');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'df-demo-browser-'));
@@ -648,8 +670,7 @@ test('F-048 demo mode skips unavailable endpoints with calm states and zero cons
   });
 
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    executablePath: chromePath,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
     headless: true,
   });
@@ -668,17 +689,8 @@ test('F-048 demo mode skips unavailable endpoints with calm states and zero cons
     return request.abort();
   });
 
-  const consoleErrors = [];
-  const pageErrors = [];
-  const badResponses = [];
   const requestedPaths = [];
-  page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
-  page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('response', res => {
-    const pathname = new URL(res.url()).pathname;
-    if (pathname.startsWith('/api/')) requestedPaths.push(`${res.status()} ${pathname}`);
-    if (res.status() >= 400) badResponses.push(`${res.status()} ${pathname}`);
-  });
+  const { consoleErrors, pageErrors, badResponses } = collectDemoErrors(page, requestedPaths);
 
   const recon = await fetch(origin + '/api/reconciliation?limit=1', {
     headers: { Authorization: 'Bearer ' + token },
@@ -729,7 +741,7 @@ test('F-048 demo mode skips unavailable endpoints with calm states and zero cons
   console.log('Demo browser F-048 passed across all routes with zero console errors.');
 });
 
-test('Phase B open mode without BigQuery seeds real data on every screen with zero console errors and zero 4xx/5xx', { timeout: 60000 }, async t => {
+test('Phase B open mode without BigQuery seeds real data on every screen with zero console errors and zero 4xx/5xx', { timeout: 60000, skip: chromeSkip }, async t => {
   const { createApp } = require('../../server/app');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'df-open-seeded-browser-'));
   const prior = {
@@ -776,8 +788,7 @@ test('Phase B open mode without BigQuery seeds real data on every screen with ze
   });
 
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    executablePath: chromePath,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
     headless: true,
   });
@@ -796,14 +807,7 @@ test('Phase B open mode without BigQuery seeds real data on every screen with ze
     return request.abort();
   });
 
-  const consoleErrors = [];
-  const pageErrors = [];
-  const badResponses = [];
-  page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
-  page.on('pageerror', error => pageErrors.push(error.message));
-  page.on('response', res => {
-    if (res.status() >= 400) badResponses.push(`${res.status()} ${new URL(res.url()).pathname}`);
-  });
+  const { consoleErrors, pageErrors, badResponses } = collectDemoErrors(page);
 
   const visible = async text => {
     try {
@@ -896,7 +900,7 @@ test('Phase B open mode without BigQuery seeds real data on every screen with ze
   console.log('Phase B Chrome browser verified real seeded rows on every screen with zero errors or 4xx/5xx.');
 });
 
-test('Push-to-talk mocked microphone UI flow: R1 named office auth, R3 late permission/cancel/nav, R5 hidden when unavailable or Electron', { timeout: 60000 }, async t => {
+test('Push-to-talk mocked microphone UI flow: R1 named office auth, R3 late permission/cancel/nav, R5 hidden when unavailable or Electron', { timeout: 60000, skip: chromeSkip }, async t => {
   const { createApp } = require('../../server/app');
   const { createSpeechService } = require('../../server/services/speech/stt-service');
   const { officeDatabasePath, provisionOfficeUser } = require('../../server/auth/providers/office');
@@ -1018,8 +1022,7 @@ test('Push-to-talk mocked microphone UI flow: R1 named office auth, R3 late perm
   const targetId = recList.data[0].reconciliation_id;
 
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    executablePath: chromePath,
     args: ['--no-sandbox', '--disable-setuid-sandbox'],
     headless: true,
   });
@@ -1261,7 +1264,7 @@ test('Push-to-talk mocked microphone UI flow: R1 named office auth, R3 late perm
   assert.equal(actionCalls, 0);
 });
 
-test('real Chrome MediaRecorder produces a WebM with media blocks', { timeout: 30000 }, async t => {
+test('real Chrome MediaRecorder produces a WebM with media blocks', { timeout: 30000, skip: chromeSkip }, async t => {
   const { validateAudioFile } = require('../../server/services/speech/stt-service');
   const app = express();
   app.get('/', (_req, res) => res.send('<title>Synthetic recorder</title>'));
@@ -1269,8 +1272,7 @@ test('real Chrome MediaRecorder produces a WebM with media blocks', { timeout: 3
   await once(server, 'listening');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
   const browser = await puppeteer.launch({
-    executablePath: process.env.CHROME_PATH || (process.platform === 'win32'
-      ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'),
+    executablePath: chromePath,
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-sandbox', '--disable-setuid-sandbox'],
     headless: true,
   });
