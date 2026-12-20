@@ -3648,6 +3648,53 @@ components:
           type: string
           minLength: 1
           maxLength: 1000
+    PlannerStep:
+      type: object
+      required:
+        - step
+        - tool
+        - source
+      properties:
+        step:
+          type: integer
+          minimum: 1
+        tool:
+          type: string
+        args:
+          type: object
+        summary:
+          type: string
+        source:
+          type: string
+        fallback_reason:
+          type: string
+        result:
+          type: object
+    CaseEvent:
+      type: object
+      required:
+        - event_number
+        - kind
+        - recorded_at
+        - details
+      properties:
+        event_number:
+          type: integer
+        kind:
+          type: string
+        actor_user_id:
+          type:
+            - string
+            - "null"
+        recorded_at:
+          type: string
+        details:
+          type: object
+          properties:
+            steps:
+              type: array
+              items:
+                "$ref": "#/components/schemas/PlannerStep"
     CaseRecord:
       type: object
       required:
@@ -3690,7 +3737,7 @@ components:
         events:
           type: array
           items:
-            type: object
+            "$ref": "#/components/schemas/CaseEvent"
     PeriodCasePage:
       type: object
       required:

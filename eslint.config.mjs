@@ -2,7 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/**', 'dist-desktop/**', 'node_modules/**', '.vercel/**', 'docs/**', 'data/**', 'scratch/**'] },
+  { ignores: ['dist/**', 'dist-desktop/**', 'node_modules/**', '.vercel/**', '.agents/**', 'docs/**', 'data/**', 'scratch/**'] },
   js.configs.recommended,
   {
     files: ['**/*.{js,mjs,cjs,jsx}'],

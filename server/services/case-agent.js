@@ -266,6 +266,7 @@ async function runCaseAgent({
 
     let chosen;
     let stepSource = 'rules';
+    let stepFallbackReason;
     if (continueWithProvider) {
       try {
         const remaining = Math.ceil(deadline - performance.now());
@@ -279,6 +280,7 @@ async function runCaseAgent({
         continueWithProvider = stepSource !== 'rules';
       } catch (error) {
         fallbackReason = error.fallbackReason || (tenant === undefined || !error.message ? undefined : 'PROVIDER_FALLBACK');
+        stepFallbackReason = fallbackReason;
         // Use deterministic rules for this and subsequent steps after a provider failure.
         continueWithProvider = false;
         fallback = true;
@@ -300,6 +302,7 @@ async function runCaseAgent({
         args: chosen.validatedArgs,
         summary: summarizeStep(chosen.name, result, chosen.resolvedAction),
         source: stepSource,
+        ...(stepFallbackReason && { fallback_reason: stepFallbackReason }),
         result,
       });
       const draft = chosen.resolvedAction === 'prepare_outreach' ? ai.prepareOutreach(invoice).text : null;
@@ -333,6 +336,7 @@ async function runCaseAgent({
       args: chosen.validatedArgs,
       summary: summarizeStep(chosen.name, result),
       source: stepSource,
+      ...(stepFallbackReason && { fallback_reason: stepFallbackReason }),
       result,
     });
     if (continueWithProvider) {

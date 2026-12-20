@@ -23,7 +23,7 @@ The speech service sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8` for the work
 
 `scripts/word-error-rate.cjs` applies NFC Unicode normalization and Unicode lowercasing for case-insensitive Latin comparisons. Each consecutive run of letters, combining marks or digits is one word. Whitespace and punctuation, including the Devanagari sentence-ending danda (।), separate words without adding words themselves. WER is the minimum number of word substitutions, insertions and deletions divided by the reference word count. An empty normalized reference is rejected.
 
-The human trial on 14 December 2026 reported WER 0.733 (11 edits over 15 reference words) for one Hindi clip transcribed directly with the CTranslate2 small model and UTF-8 enabled. The route failed in that session before this fix. This one clip provides no estimate of Hindi accuracy. T-064 did not rerun the model or the recording.
+The human trial on 14 December 2026 (Session 8) recorded **one-clip data points only**: WER 0.733 (11 edits over 15 reference words) for one Hindi clip transcribed directly with the CTranslate2 small model and UTF-8 enabled. The HTTP route failed in that session before the T-064 UTF-8 fix. This one-clip data point provides no estimate of general English or Hindi accuracy, no Hindi support is claimed, and Hindi dictation is not supported in the UI. T-064 did not rerun the model or the recording.
 
 ## Browser-only scope and packaged desktop host
 

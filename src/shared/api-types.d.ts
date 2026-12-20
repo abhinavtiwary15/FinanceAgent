@@ -279,6 +279,26 @@ export interface CaseHandoffRequest {
   note: string;
 }
 
+export interface PlannerStep {
+  step: number;
+  tool: string;
+  args?: Record<string, unknown>;
+  summary?: string;
+  source: string;
+  fallback_reason?: string;
+  result?: Record<string, unknown>;
+}
+
+export interface CaseEvent {
+  event_number: number;
+  kind: string;
+  actor_user_id?: string | null;
+  recorded_at: string;
+  details: {
+  steps?: Array<PlannerStep>;
+};
+}
+
 export interface CaseRecord {
   id: string;
   client_gstin: string;
@@ -290,7 +310,7 @@ export interface CaseRecord {
   signoffs?: Array<Record<string, unknown>>;
   outreach?: Record<string, unknown> | null;
   memory?: Record<string, unknown>;
-  events?: Array<Record<string, unknown>>;
+  events?: Array<CaseEvent>;
 }
 
 export interface PeriodCasePage {

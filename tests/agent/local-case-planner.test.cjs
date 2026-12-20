@@ -157,7 +157,33 @@ test('policy changes cannot move an in-flight local investigation to cloud', asy
   const result = await f.run();
   assert.equal(result.source, 'mixed');
   assert.equal(result.fallback_reason, 'LOCAL_POLICY_CHANGED');
+  assert.equal(result.steps[0].fallback_reason, undefined);
+  assert.equal(result.steps[1].fallback_reason, 'LOCAL_POLICY_CHANGED');
+  assert.equal(result.steps[2].fallback_reason, undefined);
   assert.equal(f.seen.filter(req => req.path === '/api/chat').length, 1);
+});
+
+test('Step 1 provider failure records fallback_reason only on step 1, and rules mode records none', async t => {
+  const f = await fake(t, () => [], { policyFor: () => ({ mode: 'local', allowed_cloud: false }) });
+  const localFail = await f.run();
+  assert.equal(localFail.steps[0].fallback_reason, 'PROVIDER_FALLBACK');
+  assert.equal(localFail.steps[1].fallback_reason, undefined);
+
+  const r = await fake(t, () => [], { policyFor: () => ({ mode: 'rules', allowed_cloud: false }) });
+  const rulesOnly = await r.run();
+  assert.equal(rulesOnly.fallback_reason, undefined);
+  assert.ok(rulesOnly.steps.every(s => s.fallback_reason === undefined));
+});
+
+test('terminal-action provider failure records fallback_reason on the terminal step', async t => {
+  const f = await fake(t, index => index < 2 ? [good[index]] : []);
+  const result = await f.run();
+  assert.equal(result.source, 'mixed');
+  assert.equal(result.fallback_reason, 'PROVIDER_FALLBACK');
+  assert.deepEqual(result.steps.map(s => s.source), ['local-model', 'local-model', 'rules']);
+  assert.equal(result.steps[0].fallback_reason, undefined);
+  assert.equal(result.steps[1].fallback_reason, undefined);
+  assert.equal(result.steps[2].fallback_reason, 'PROVIDER_FALLBACK');
 });
 
 test('mixed planner sources persist in office case events, signed JSON, and PDF', async t => {
@@ -237,10 +263,12 @@ test('mixed planner sources persist in office case events, signed JSON, and PDF'
   assert.equal(investigation.source, 'mixed');
   assert.equal(investigation.planner_provenance_version, 1);
   assert.deepEqual(investigation.steps.map(step => step.source), sources);
+  assert.deepEqual(investigation.steps.map(step => step.fallback_reason), [undefined, 'PROVIDER_FALLBACK', undefined]);
   const caseEvent = timeline.events.find(event => event.kind === 'investigation_recorded');
   assert.equal(caseEvent.details.source, 'mixed');
   assert.equal(caseEvent.details.planner_provenance_version, 1);
   assert.deepEqual(caseEvent.details.steps.map(step => step.source), sources);
+  assert.deepEqual(caseEvent.details.steps.map(step => step.fallback_reason), [undefined, 'PROVIDER_FALLBACK', undefined]);
 
   const period = (await request('/close-periods', 200)).data.find(item => item.filing_period === facts.period);
   const packRoute = '/close-periods/' + period.id + '/pack';
@@ -252,7 +280,14 @@ test('mixed planner sources persist in office case events, signed JSON, and PDF'
   assert.deepEqual(packEvent.details, caseEvent.details);
   const lines = new Map(closePackSections(signed.payload)).get('Case decisions and correspondence').flat();
   assert.ok(lines.some(line => /Step 1 .*local-model/.test(line)));
-  assert.ok(lines.some(line => /Step 2 .*rules/.test(line)));
+  assert.ok(lines.some(line => /Step 2 .*rules \(provider fallback\)/.test(line)));
+
+  // Legacy records without fallback_reason must render unchanged
+  const legacyPayload = structuredClone(signed.payload);
+  delete legacyPayload.cases[0].events.find(e => e.kind === 'investigation_recorded').details.steps[1].fallback_reason;
+  const legacyLines = new Map(closePackSections(legacyPayload)).get('Case decisions and correspondence').flat();
+  const legacyStep2 = legacyLines.find(line => /Step 2 .*rules/.test(line));
+  assert.ok(legacyStep2 && !legacyStep2.includes('provider fallback'));
 
   await t.test('The PDF retains the planner provenance', async () => {
     const pdfLines = [];
@@ -268,7 +303,7 @@ test('mixed planner sources persist in office case events, signed JSON, and PDF'
     pdf.end();
     await finished;
     assert.ok(pdfLines.some(line => /Step 1 .*local-model/.test(line)));
-    assert.ok(pdfLines.some(line => /Step 2 .*rules/.test(line)));
+    assert.ok(pdfLines.some(line => /Step 2 .*rules \(provider fallback\)/.test(line)));
   });
   console.log('Office response, persisted case event, and signed JSON digest agree on ' + sources.join(', '));
 });

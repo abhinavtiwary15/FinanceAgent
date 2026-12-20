@@ -418,6 +418,35 @@
         "note": { "type": "string", "minLength": 1, "maxLength": 1000, "nonEmptyTrimmed": true }
       }
     },
+    "PlannerStep": {
+      "type": "object",
+      "required": ["step", "tool", "source"],
+      "properties": {
+        "step": { "type": "integer", "minimum": 1 },
+        "tool": { "type": "string" },
+        "args": { "type": "object" },
+        "summary": { "type": "string" },
+        "source": { "type": "string" },
+        "fallback_reason": { "type": "string" },
+        "result": { "type": "object" }
+      }
+    },
+    "CaseEvent": {
+      "type": "object",
+      "required": ["event_number", "kind", "recorded_at", "details"],
+      "properties": {
+        "event_number": { "type": "integer" },
+        "kind": { "type": "string" },
+        "actor_user_id": { "type": ["string", "null"] },
+        "recorded_at": { "type": "string" },
+        "details": {
+          "type": "object",
+          "properties": {
+            "steps": { "type": "array", "items": { "$ref": "#/$defs/PlannerStep" } }
+          }
+        }
+      }
+    },
     "CaseRecord": {
       "type": "object",
       "required": ["id", "client_gstin", "reconciliation_id", "evidence_version", "evidence"],
@@ -432,7 +461,7 @@
         "signoffs": { "type": "array", "items": { "type": "object" } },
         "outreach": { "type": ["object", "null"] },
         "memory": { "type": "object" },
-        "events": { "type": "array", "items": { "type": "object" } }
+        "events": { "type": "array", "items": { "$ref": "#/$defs/CaseEvent" } }
       }
     },
     "PeriodCasePage": {

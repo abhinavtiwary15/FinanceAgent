@@ -296,7 +296,7 @@ export default function InvoiceDetail({ reconciliationId, setCurrentPage, defaul
           ) : (
             <div className="ws-actions">
               <p className="ws-text" role="status">
-                {currentSpeechStatus?.reason || 'Checking local dictation availability…'}
+                Experimental · Draft-only local dictation: {currentSpeechStatus?.reason || 'Checking local dictation availability…'}
               </p>
               {currentSpeechStatus && <button type="button" className="df-button df-button-secondary"
                 onClick={() => setSpeechRetry(value => value + 1)}>Retry dictation status</button>}

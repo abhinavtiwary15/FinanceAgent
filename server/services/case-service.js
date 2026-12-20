@@ -529,8 +529,9 @@ function createCaseService({ findInvoice, localRows, hasStatement, periodInputs,
       if (latestRun(connection, row.id)?.observed_hash !== observation) {
         connection.prepare(`INSERT INTO case_agent_runs (id, case_id, evidence_version, observed_hash, started_at, result)
           VALUES (?, ?, ?, ?, ?, ?)`).run(randomUUID(), row.id, current, observation, now(), JSON.stringify(step));
-        const compactSteps = (step.steps || []).map(({ step: n, tool, args, summary, source: src }) => ({
+        const compactSteps = (step.steps || []).map(({ step: n, tool, args, summary, source: src, fallback_reason }) => ({
           step: n, tool, args, summary, source: src,
+          ...(fallback_reason && { fallback_reason }),
         }));
         recordCaseEvent(connection, row.id, 'investigation_recorded', req.auth.user_id,
           { action: step.action, source: step.source, evidence_version: current, steps: compactSteps,

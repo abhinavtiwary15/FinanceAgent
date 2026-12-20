@@ -203,6 +203,7 @@ function InvestigationTrace({ investigation }) {
             <span className="case-provenance">{entry.source === 'local-model' && investigation.planner_provenance_version !== 1 ? legacyLocalProvenance : (provenanceLabels[entry.source] || 'Source unavailable')}</span>
           </header>
           <p className="case-tool-id ws-mono">{entry.tool}</p>
+          {entry.fallback_reason && <p className="case-step-fallback">Fallback: {entry.fallback_reason.replaceAll('_', ' ').toLowerCase()}</p>}
           {entry.summary && <p className="case-recorded-summary">{entry.summary}</p>}
           <StepFacts entry={entry} />
         </div>

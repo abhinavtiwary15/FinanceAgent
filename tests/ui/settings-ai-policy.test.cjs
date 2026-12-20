@@ -37,3 +37,10 @@ test('Legacy local planner provenance is qualified at both display sites', () =>
   assert.match(src, /entry.source === 'local-model' && investigation.planner_provenance_version !== 1 \? legacyLocalProvenance/);
   assert.match(src, /investigation.source === "local-model" && investigation.planner_provenance_version !== 1 \? legacyLocalProvenance/);
 });
+
+test('InvoiceCase renders per-step fallback_reason only when present and PlannerStep is typed', () => {
+  const src = fs.readFileSync(path.join(root, 'src/features/cases/InvoiceCase.jsx'), 'utf8');
+  assert.match(src, /entry\.fallback_reason\s*&&/);
+  const types = fs.readFileSync(path.join(root, 'src/shared/api-types.d.ts'), 'utf8');
+  assert.match(types, /interface PlannerStep[\s\S]*fallback_reason\?: string;/);
+});

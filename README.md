@@ -127,6 +127,11 @@ with a separate recovery passphrase. See
 - `npm run test:browser` — Run Chrome browser end-to-end tests (set `CHROME_PATH` if non-default)
 - `npm run test:demo` / `npm run test:pilot` — Run interactive Chrome demo and HTTPS pilot smoke suites
 - `npm run demo:agent -- --smoke` — Verify seeded synthetic close-board cases
+- `npm run check:data` / `npm run check:links` / `npm run check:portability` / `npm run contract:check` — Validate offline datasets, docs links, test portability, and OpenAPI 3.1 contract
+
+## Release & Verification Scope (`v1.0.0`)
+
+`package.json` targets `1.0.0` for synthetic-data evaluation and local/office preview workflows. Automated dataset validation, link/portability checks, synthetic amendment/note tests, fake-Ollama multi-step investigation, and synthetic Chrome speech replay are verified; clean-PC Windows installer/host trials, code signing, physical LAN pairing, CA domain review, real-model Ollama/speech trials, and live external integrations remain `UNVERIFIED` or `BLOCKED` on `dev/office-suite`.
 
 ## Project Structure
 

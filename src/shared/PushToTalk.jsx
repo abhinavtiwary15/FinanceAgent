@@ -181,7 +181,6 @@ export default function PushToTalk({ onInsertDraft, disabled = false }) {
           >
             <option value="auto">Auto-detect</option>
             <option value="en">English</option>
-            <option value="hi">Hindi</option>
           </select>
         </label>
 
@@ -229,7 +228,7 @@ export default function PushToTalk({ onInsertDraft, disabled = false }) {
       </div>
 
       <p className="ws-text text-xs">
-        Draft text only — review and edit the transcript before inserting. Voice never triggers approvals, sends, or sign-off.
+        Experimental · Draft-only — accuracy is unverified and Hindi dictation is not supported. Review and edit the transcript before inserting. Voice never triggers approvals, sends, or sign-off.
       </p>
 
       {error && (

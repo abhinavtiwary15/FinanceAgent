@@ -69,6 +69,128 @@ test('signed working paper verifies the saved digest and retains every source ro
     assert.match(printed.join('\n'), /GSTR-3B Table 4\(A\)\(5\) cross-check[\s\S]*Synthetic portal computation[\s\S]*Difference ₹0\.01[\s\S]*Variance investigated/);
     console.log('Signed working paper: verified digest | retained all 28 rows and case evidence | embedded font');
   });
+
+  await t.test('ISS-009 close-pack PDF has clear visual hierarchy, embeds Hindi font, and preserves digest', async () => {
+    class UncompressedPdf extends PDFDocument {
+      constructor(options) { super({ ...options, compress: false }); }
+    }
+    const font = fs.readFileSync(devanagariFont);
+    const snapshot = JSON.stringify(record);
+    const calls = [];
+    class HierarchyPdf extends UncompressedPdf {
+      fontSize(size) {
+        this._trackedFontSize = size;
+        return super.fontSize(size);
+      }
+      text(value, x, y, options) {
+        const text = String(value);
+        const textX = typeof x === 'number' ? x : this.x;
+        calls.push({ text, fontSize: this._trackedFontSize, x: textX });
+        return super.text(value, x, y, options);
+      }
+    }
+    const doc = createClosePackPdf(HierarchyPdf, font, record);
+    const chunks = [];
+    const binary = new Promise((resolve, reject) => {
+      doc.on('data', chunk => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks).toString('binary')));
+      doc.on('error', reject);
+    });
+    doc.end();
+    const pdfText = await binary;
+    assert.match(pdfText, /\/FontFile2\b/);
+    assert.match(pdfText, /\/ToUnicode\b/);
+    assert.match(pdfText, /\/ActualText\b/);
+    assert.equal(JSON.stringify(record), snapshot);
+    await verifySignedClosePack(record);
+
+    const sectionCall = calls.find(c => c.text === 'Case decisions and correspondence');
+    const headlineCall = calls.find(c => c.text.includes('IN-0 | Owner partner'));
+    const detailCall = calls.find(c => c.text.startsWith('Case ID: case-fixture'));
+    assert.ok(sectionCall && headlineCall && detailCall, 'Expected section, headline, and detail calls');
+    assert.ok(sectionCall.fontSize > headlineCall.fontSize, `Expected section fontSize (${sectionCall.fontSize}) > headline (${headlineCall.fontSize})`);
+    assert.ok(headlineCall.fontSize > detailCall.fontSize, `Expected headline fontSize (${headlineCall.fontSize}) > detail (${detailCall.fontSize})`);
+    assert.ok(detailCall.x > headlineCall.x, `Expected detail x (${detailCall.x}) > headline x (${headlineCall.x})`);
+
+    // Edge case: empty sections & multi-line Devanagari text still render and verify digest
+    const emptyPayload = {
+      ...payload, row_count: 0, rows: [], cases: [], unresolved: [],
+      summary: { clean_matches: 0, mismatches: 0, data_quality: 0, adjustments: 0, itc_at_risk_cents: 0 },
+    };
+    const emptyRecord = {
+      ...record, disposition: 'कृपया सभी विवरण पुनः जाँचें।\nLine 2',
+      digest: createHash('sha256').update(JSON.stringify(emptyPayload)).digest('hex'),
+      payload: emptyPayload,
+    };
+    await verifySignedClosePack(emptyRecord);
+    const emptyDoc = createClosePackPdf(UncompressedPdf, font, emptyRecord);
+    const emptyChunks = [];
+    const emptyPdf = new Promise((resolve, reject) => {
+      emptyDoc.on('data', chunk => emptyChunks.push(chunk));
+      emptyDoc.on('end', () => resolve(Buffer.concat(emptyChunks).toString('binary')));
+      emptyDoc.on('error', reject);
+    });
+    emptyDoc.end();
+    assert.match(await emptyPdf, /\/ActualText\b/);
+  });
+
+  await t.test('ISS-009 close-pack PDF paginates a 959-char multiline English and Hindi disposition within A4 bounds', async () => {
+    class UncompressedPdf extends PDFDocument {
+      constructor(options) { super({ ...options, compress: false }); }
+    }
+    const font = fs.readFileSync(devanagariFont);
+    const longEnglish = Array.from({ length: 120 }, (_, i) => `L${i + 1}: ok`).join('\n').slice(0, 959);
+    const longHindi = Array.from({ length: 100 }, (_, i) => `प${i + 1}: ठीक`).join('\n').slice(0, 959);
+    const unbroken = 'X'.repeat(959);
+    for (const [label, disposition, minPages] of [['English', longEnglish, 2], ['Hindi', longHindi, 2], ['Unbroken', unbroken, 1]]) {
+      const rects = [];
+      const texts = [];
+      let pageIndex = 0;
+      class BoundedPdf extends UncompressedPdf {
+        addPage(...args) {
+          pageIndex++;
+          return super.addPage(...args);
+        }
+        rect(x, y, w, h) {
+          rects.push({ page: pageIndex, x, y, w, h });
+          return super.rect(x, y, w, h);
+        }
+        text(value, x, y, options) {
+          const str = String(value);
+          const textX = typeof x === 'number' ? x : this.x;
+          const textY = typeof y === 'number' ? y : this.y;
+          const h = this.heightOfString(str, options);
+          if (!str.includes('| Page ')) {
+            texts.push({ page: pageIndex, text: str, x: textX, y: textY, h });
+          }
+          return super.text(value, x, y, options);
+        }
+      }
+      const longRecord = {
+        ...record,
+        disposition,
+        digest: createHash('sha256').update(JSON.stringify(payload)).digest('hex'),
+      };
+      await verifySignedClosePack(longRecord);
+      const doc = createClosePackPdf(BoundedPdf, font, longRecord);
+      const chunks = [];
+      const pdf = new Promise((resolve, reject) => {
+        doc.on('data', chunk => chunks.push(chunk));
+        doc.on('end', () => resolve(Buffer.concat(chunks).toString('binary')));
+        doc.on('error', reject);
+      });
+      doc.end();
+      const binary = await pdf;
+      assert.match(binary, /\/FontFile2\b/);
+      assert.ok(pageIndex >= minPages, `Expected ${label} 959-char disposition to use >=${minPages} page(s), got ${pageIndex}`);
+      for (const r of rects) {
+        assert.ok(r.y >= 40 && r.y + r.h <= 800, `${label} rect out of A4 bounds on page ${r.page}: y=${r.y}, h=${r.h}`);
+      }
+      for (const item of texts) {
+        assert.ok(item.y >= 40 && item.y + item.h <= 800, `${label} text out of A4 bounds on page ${item.page}: y=${item.y}, h=${item.h}`);
+      }
+    }
+  });
 });
 
 test('G03 hash routes round-trip screen and reconciliation identity', async () => {

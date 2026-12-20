@@ -485,6 +485,7 @@ html[data-theme="dark"] .df-shell {
 .case-step-content header { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: .25rem .5rem; }
 .case-step-content h4 { margin-top: .13rem; font-size: .89rem; font-weight: 800; line-height: 1.3; }
 .case-provenance { padding: .19rem .32rem; border: 1px solid var(--ws-border); color: var(--ws-info); background: var(--df-highlight); font-size: .68rem; font-weight: 800; }
+.case-step-fallback { margin: .18rem 0 0; font-size: .74rem; font-weight: 600; color: var(--ws-muted); }
 .case-tool-id { color: var(--ws-muted); font-size: .68rem; margin-top: .18rem; overflow-wrap: anywhere; }
 .case-recorded-summary { font-size: .78rem; margin-top: .3rem; }
 .case-step-facts { display: flex; flex-wrap: wrap; gap: .26rem .68rem; color: var(--ws-muted); font-size: .72rem; margin-top: .36rem; }

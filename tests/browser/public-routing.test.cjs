@@ -7,7 +7,7 @@ const puppeteer = require('puppeteer-core');
 const { chromePath, chromeSkip } = require('../chrome.cjs');
 const { token, demoClients } = require('../access-fixtures.cjs');
 
-const landingHeading = 'Where complexity becomes clarity.';
+const landingHeading = 'Client work, from intake to sign-off.';
 
 function waitForHeading(page, text) {
   return page.waitForFunction(expected =>
@@ -166,15 +166,13 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   await page.waitForNetworkIdle();
   const { brand } = await import('../../src/shared/brand.mjs');
   assert.equal(await page.$eval('.landing-header .landing-wordmark', node => node.innerText.trim()), brand.name);
-  assert.equal(await page.$eval('.landing-champagne-trail', node => getComputedStyle(node).display), 'none',
-    'reduced motion should disable the sparkle trail');
+  assert.equal(await page.$eval('.office-particles', node => getComputedStyle(node).display), 'none',
+    'reduced motion should hide the particle field');
   assert.deepEqual(apiRequests, []);
   assert(bundles.some(path => /\/LandingPage-/.test(path)));
   assert(bundles.every(path => !/\/(StaffWorkspace|ClientIntake|FinancialLedgerScene)-/.test(path)));
-  assert.equal(await page.$('.landing-art canvas'), null, 'reduced motion should not create a WebGL canvas');
-  await t.test('Reduced-motion ledger fallback loads', async () => {
-    await page.waitForFunction(() => document.querySelector('.landing-art-fallback')?.naturalWidth > 0);
-  });
+  assert.equal(await page.$eval('.office-hero canvas', canvas => canvas.width), 300, 'reduced motion keeps the canvas undrawn');
+  await page.waitForFunction(() => document.querySelector('#office button[aria-pressed="true"]') !== null);
   const metadata = await page.evaluate(() => ({
     title: document.title,
     description: document.querySelector('meta[name=description]')?.content,
@@ -219,7 +217,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
       theme: document.documentElement.dataset.theme,
       text: getComputedStyle(document.querySelector('main')).color,
       surface: getComputedStyle(document.querySelector('.public-page')).background,
-      mark: getComputedStyle(document.querySelector('.public-header .df-brand-geometry'), '::before').backgroundColor,
+      mark: getComputedStyle(document.querySelector('.public-header .public-brand-mark rect')).fill,
     }));
     const original = await appearance();
     await page.click('.public-utilities button');
@@ -302,10 +300,22 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   assert.deepEqual(await page.evaluate(() => [performance.timeOrigin, window.scrollY]), [homeDocument, 0]);
   await visit('/#guide');
   await heading(landingHeading);
-  assert.equal(page.url(), origin + '/');
+  assert.equal(page.url(), origin + '/#guide');
+  assert.ok(await page.evaluate(() => window.scrollY > 0), '#guide deep link scrolls to the guide section');
+  await visit('/#workflow');
+  await heading(landingHeading);
+  const workflowY = await page.evaluate(() => window.scrollY);
+  assert.ok(workflowY > 0, '#workflow deep link scrolls to the workflow section');
+  await page.evaluate(() => { location.hash = '#product'; });
+  await page.waitForFunction(prevY => window.scrollY > prevY, {}, workflowY);
+  const productY = await page.evaluate(() => window.scrollY);
+  await page.goBack();
+  await page.waitForFunction(expectedY => Math.abs(window.scrollY - expectedY) < 40, {}, workflowY);
+  await page.goForward();
+  await page.waitForFunction(expectedY => Math.abs(window.scrollY - expectedY) < 40, {}, productY);
   await Promise.all([
     page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-    page.click('.landing-header .landing-wordmark .df-brand-mark'),
+    page.click('.landing-header .landing-wordmark .public-brand-mark'),
   ]);
   await heading(landingHeading);
   assert.equal(page.url(), origin + '/');
@@ -329,11 +339,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   assert.equal(await page.$eval('.df-topbar .df-brand', node => node.innerText.trim()), brand.name);
   await page.waitForFunction(() => location.hash === '#/dashboard');
   await traverse('back', landingHeading);
-  // A restored page can retain intercepted request IDs in Chrome. Wait for the
-  // rendered preview instead of DevTools' aggregate request counter.
-  await t.test('Returned landing page loads its fallback image', async () => {
-    await page.waitForFunction(() => document.querySelector('.landing-art-fallback')?.naturalWidth > 0);
-  });
+  await page.waitForSelector('#office button[aria-pressed="true"]');
   assert.equal(apiRequests.filter(path => path === '/api/v1/session').length, 2);
   await traverse('forward', 'GST Reconciliation Console');
   await page.click('.df-dock-button[aria-label="Reconciliation"]');
@@ -449,8 +455,7 @@ test('public, staff and intake surfaces stay isolated across sign-in and history
   assert.equal(await page.evaluate(() => sessionStorage.getItem('decisionforge_session_token')), null);
 });
 
-test('mobile navigation stays public and landing motion renders, falls back and replays', { timeout: 60000, skip: chromeSkip }, async t => {
-  // Run the software WebGL workload in its own document and browser, after routing finishes.
+test('mobile navigation stays public and the landing workflow and motion are usable', { timeout: 60000, skip: chromeSkip }, async t => {
   const app = express();
   app.use(express.static(resolve('dist')));
   app.get('/workflow', (_, res) => res.sendFile('index.html', { root: resolve('dist') }));
@@ -503,100 +508,72 @@ test('mobile navigation stays public and landing motion renders, falls back and 
   await page.setViewport({ width: 1280, height: 900 });
   await visit('/');
   await heading(landingHeading);
-  assert.equal(await page.$eval('.landing-champagne-trail', node => getComputedStyle(node).display), 'block');
-  const pointerTrail = await page.evaluate(() => {
-    const canvas = document.querySelector('.landing-champagne-trail');
-    const context = canvas.getContext('2d');
-    window.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'touch', clientX: 240, clientY: 280 }));
-    return context.getImageData(0, 0, canvas.width, canvas.height).data.some((value, index) => index % 4 === 3 && value > 0);
-  });
-  assert.equal(pointerTrail, false, 'touch pointer events should not draw sparkle particles');
-  await page.mouse.move(240, 280);
-  await page.mouse.move(330, 280, { steps: 8 });
-  await page.waitForFunction(() => {
-    const canvas = document.querySelector('.landing-champagne-trail');
-    return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
-      .some((value, index) => index % 4 === 3 && value > 0);
-  });
-  const mouseTrail = await page.evaluate(() => {
-    const canvas = document.querySelector('.landing-champagne-trail');
-    return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data
-      .some((value, index) => index % 4 === 3 && value > 0);
-  });
-  assert.equal(mouseTrail, true, 'normal mouse movement should produce visible particles');
+  assert.equal(await page.$eval('.office-particles', node => getComputedStyle(node).display), 'block');
+  const particleFrame = () => page.$eval('.office-particles', canvas => canvas.toDataURL());
+  await page.waitForFunction(() => document.querySelector('.office-particles').width > 300);
+  const stillFrame = await particleFrame();
+  await page.$eval('.office-hero', hero => hero.dispatchEvent(
+    new PointerEvent('pointermove', { pointerType: 'touch', clientX: 240, clientY: 280 })));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  assert.equal(await particleFrame(), stillFrame, 'touch leaves the particle field static');
+  await page.mouse.move(330, 280);
+  await page.waitForFunction(frame => document.querySelector('.office-particles').toDataURL() !== frame, {}, stillFrame);
 
-  await page.waitForSelector('.landing-art-viewport[data-live="true"] canvas');
-  const scene = await page.waitForSelector('.landing-art-viewport');
-  // Wait for a real idle draw and use bounded frame acknowledgements after scrolling.
-  await page.evaluate(() => {
-    const context = WebGL2RenderingContext.prototype;
-    const drawElements = context.drawElements;
-    const sceneCanvas = document.querySelector('.landing-scene-canvas canvas');
-    window.routingDraws = {
-      count: 0,
-      afterFrames(count) {
-        return new Promise((resolve, reject) => {
-          let frames = 0;
-          let pending;
-          const timeout = setTimeout(() => {
-            cancelAnimationFrame(pending);
-            reject(new Error('Landing animation frames stopped'));
-          }, 5000);
-          function nextFrame() {
-            if (++frames === count) {
-              clearTimeout(timeout);
-              resolve();
-            } else pending = requestAnimationFrame(nextFrame);
-          }
-          pending = requestAnimationFrame(nextFrame);
-        });
-      },
-    };
-    context.drawElements = function (...args) {
-      const result = drawElements.apply(this, args);
-      if (this.canvas === sceneCanvas) window.routingDraws.count++;
-      return result;
-    };
-  });
-  await page.waitForFunction(() => window.routingDraws.count > 0);
-  const earlyRendering = await page.evaluate(async () => {
-    const idleDraws = window.routingDraws.count;
-    window.scrollTo({ top: 8, behavior: 'instant' });
-    await window.routingDraws.afterFrames(3);
-    return { idleDraws, draws: window.routingDraws.count - idleDraws, phase: document.querySelector('.landing-story').dataset.phase };
-  });
-  assert.ok(earlyRendering.idleDraws > 0, 'the visible hero animates while idle');
-  assert.ok(earlyRendering.draws > 0, 'the 3D ledger redraws before the first chapter enters');
-  assert.equal(earlyRendering.phase, '0');
-  const frames = [];
-  for (let stage = 0; stage < 4; stage += 1) {
-    await page.evaluate(index => {
-      document.querySelector(`[data-chapter="${index}"]`).scrollIntoView({ block: 'center', behavior: 'instant' });
-    }, stage);
-    await page.waitForSelector(`.landing-story[data-phase="${stage}"]`);
-    // Let the browser paint the observed phase before comparing the four screenshots.
-    await page.evaluate(() => window.routingDraws.afterFrames(2));
-    frames.push(Buffer.from(await scene.screenshot()).toString('base64'));
-  }
-  assert.equal(new Set(frames).size, 4, 'all four scroll stages render distinct frames');
-  t.diagnostic('The ledger drew while idle and within three animation frames of an 8px scroll. All four stages rendered.');
-  await page.evaluate(() => document.querySelector('.landing-scene-canvas canvas')
-    .dispatchEvent(new Event('webglcontextlost', { cancelable: true })));
-  await page.waitForSelector('.landing-art-viewport[data-live="false"]');
-  await t.test('Ledger fallback loads after WebGL context loss', async () => {
-    assert.equal(await page.$eval('.landing-art-fallback', image => image.complete && image.naturalWidth > 0), true);
-  });
-
-  const observeHero = await page.evaluateOnNewDocument(() => {
-    const observer = new MutationObserver(() => {
-      const hero = document.querySelector('[data-enter]');
-      if (hero?.style.opacity && Number(hero.style.opacity) < 1) {
-        document.documentElement.dataset.testHeroEntered = 'true';
-        observer.disconnect();
-      }
+  for (const width of [390, 768, 1440]) {
+    await page.setViewport({ width, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const logoState = await page.evaluate(async () => {
+      const mark = document.querySelector('.public-header .public-brand-mark');
+      const box = mark?.getBoundingClientRect();
+      const iconHref = document.querySelector('link[rel=icon]')?.getAttribute('href');
+      const res = iconHref ? await fetch(iconHref) : null;
+      const bytes = res ? new Uint8Array(await res.arrayBuffer()) : new Uint8Array();
+      return {
+        hasMark: Boolean(mark),
+        hasBadge: Boolean(mark?.querySelector('rect[fill="#14171F"]')),
+        hasCheck: Boolean(mark?.querySelector('path[stroke="#6D4AFF"]')),
+        width: box?.width || 0,
+        iconHref,
+        iconStatus: res?.status || 0,
+        isPng: bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47,
+      };
     });
-    observer.observe(document, { attributes: true, attributeFilter: ['style'], subtree: true });
-  });
+    assert.equal(logoState.hasMark, true, 'Option A SVG mark renders at ' + width + 'px');
+    assert.equal(logoState.hasBadge, true, 'Option A dark badge rect present at ' + width + 'px');
+    assert.equal(logoState.hasCheck, true, 'Option A violet check path present at ' + width + 'px');
+    assert.ok(logoState.width >= 20, 'Option A mark has visible width at ' + width + 'px');
+    assert.equal(logoState.iconHref, '/favicon.png');
+    assert.equal(logoState.iconStatus, 200);
+    assert.equal(logoState.isPng, true, '/favicon.png returns valid PNG bytes');
+    for (const [index, text] of ['still outstanding', 'disagree', 'ready for CA review'].entries()) {
+      const button = await page.waitForSelector('#office button[aria-controls="office-detail-' + index + '"]', { visible: true });
+      await button.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await button.evaluate(node => node.getAttribute('aria-pressed')), 'true');
+      const detail = await page.waitForSelector('#office-detail-' + index, { visible: true });
+      assert.match(await detail.evaluate(node => node.textContent), new RegExp(text));
+      assert.equal(await page.$$eval('#office article:not([hidden])', panels => panels.length), 1);
+    }
+  }
+  const hindiButton = await page.waitForSelector('.office-lang-switch button[lang="hi"]', { visible: true });
+  await hindiButton.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await hindiButton.evaluate(node => node.getAttribute('aria-pressed')), 'true');
+  assert.match(await page.$eval('#office-detail-2', node => node.textContent), /CA समीक्षा/);
+  assert.equal(await page.$eval('#office-detail-2 h3', node => node.closest('[lang]')?.getAttribute('lang')), 'hi');
+  assert.equal(await page.$eval('#office .office-list', node => node.closest('[lang]')?.getAttribute('lang')), 'hi');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  const englishButton = await page.waitForSelector('.office-lang-switch button:not([lang="hi"])', { visible: true });
+  await englishButton.focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await englishButton.evaluate(node => node.getAttribute('aria-pressed')), 'true');
+  assert.notEqual(await page.$eval('#office-detail-2 h3', node => node.closest('[lang]')?.getAttribute('lang')), 'hi');
+
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.office-particles')).display === 'none');
+  assert.equal(await page.$eval('#office-detail-2', node => node.hidden), false);
+  t.diagnostic('Particle field responds to mouse and respects touch and reduced motion. All three client stages and Hindi preview open by keyboard.');
+
   await page.evaluate(() => window.scrollTo({ top: 700, behavior: 'instant' }));
   assert.ok(await page.evaluate(() => window.scrollY > 0));
   await Promise.all([
@@ -606,6 +583,5 @@ test('mobile navigation stays public and landing motion renders, falls back and 
   await heading(landingHeading);
   assert.equal(page.url(), origin + '/');
   assert.equal(await page.evaluate(() => window.scrollY), 0);
-  await page.waitForSelector('html[data-test-hero-entered="true"]');
-  await page.removeScriptToEvaluateOnNewDocument(observeHero.identifier);
+  await page.waitForSelector('#office button[aria-pressed="true"]', { visible: true });
 });

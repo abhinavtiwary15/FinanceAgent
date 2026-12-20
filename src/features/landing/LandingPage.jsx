@@ -1,235 +1,251 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import { ArrowRight, FileCheck2, GitCompareArrows, Layers3, ScanSearch } from 'lucide-react';
-import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { brand } from '../../shared/brand.mjs';
-import ChampagneTrail from './ChampagneTrail.jsx';
-import LedgerVisual from './LedgerVisual.jsx';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowRight, ChevronRight, FileCheck2, FileInput, PanelsTopLeft, ScanSearch } from 'lucide-react';
 import { LaunchLink, PublicFooter, PublicNav } from './PublicChrome.jsx';
-import './landing.css';
+import './office-landing.css';
 
-const chapters = [
-  { title: 'Sources', Icon: Layers3, line: 'Start with two records.', text: 'The Purchase Register and GSTR-2B provide independent records of the same period.' },
-  { title: 'Alignment', Icon: GitCompareArrows, line: 'Match invoice by invoice.', text: 'For INV-102, the register shows ₹21,240 and GSTR-2B shows ₹20,640. The ₹600 difference needs review.' },
-  { title: 'Evidence', Icon: ScanSearch, line: 'Explain the difference.', text: 'The case brings the source rows together. In this illustration, a corrected statement confirms the amount in the firm’s register.' },
-  { title: 'Approval', Icon: FileCheck2, line: 'Close with a verified record.', text: 'A CA approves the resolution after reviewing the evidence. The verified entries and the approval record stay together.' },
+const preview = [
+  {
+    client: 'Sample client A',
+    clientHi: 'नमूना ग्राहक A',
+    work: 'Client intake',
+    workHi: 'दस्तावेज़ संग्रह',
+    owner: 'A. Shah',
+    status: 'Awaiting files',
+    statusHi: 'फ़ाइल प्रतीक्षित',
+    Icon: FileInput,
+    title: 'The purchase register is in. GSTR-2B is still outstanding.',
+    titleHi: 'खरीद रजिस्टर प्राप्त हो गया है। GSTR-2B अभी शेष है।',
+    text: 'See what the client has uploaded, open the import receipt and check which files are still due.',
+    textHi: 'ग्राहक द्वारा अपलोड की गई फ़ाइलें देखें, आयात रसीद खोलें और जाँचें कि कौन-से दस्तावेज़ अभी बाकी हैं।',
+    draftLabel: 'Synthetic intake note (Hindi)',
+    draftLabelHi: 'सिंथेटिक संग्रह टिप्पणी',
+    draft: 'खरीद रजिस्टर प्राप्त। अवधि मार्च 2026 के लिए GSTR-2B फ़ाइल प्रतीक्षित है।',
+    href: '/docs/gst-reconciliation#import-formats',
+    label: 'See how intake works',
+    labelHi: 'संग्रह प्रक्रिया देखें',
+  },
+  {
+    client: 'Sample client B',
+    clientHi: 'नमूना ग्राहक B',
+    work: 'Invoice review',
+    workHi: 'चालान समीक्षा',
+    owner: 'R. Das',
+    status: 'Review needed',
+    statusHi: 'समीक्षा आवश्यक',
+    Icon: ScanSearch,
+    title: 'The register and GSTR-2B disagree.',
+    titleHi: 'खरीद रजिस्टर और GSTR-2B में अंतर है।',
+    text: 'Compare the source rows, see what the agent checked and review the draft before a CA approves supplier outreach.',
+    textHi: 'मूल प्रविष्टियों की तुलना करें, एजेंट की जाँच देखें और आपूर्तिकर्ता को भेजने से पहले CA स्वीकृति हेतु ड्राफ्ट की समीक्षा करें।',
+    draftLabel: 'Synthetic outreach draft (CA approves before send)',
+    draftLabelHi: 'आपूर्तिकर्ता ड्राफ्ट (भेजने से पहले CA स्वीकृति आवश्यक)',
+    draft: 'कृपया INV-102 (₹21,240 बनाम ₹20,640) के लिए संशोधित GSTR-1 विवरण साझा करें।',
+    href: '/agents',
+    label: 'Explore an investigation',
+    labelHi: 'जाँच प्रक्रिया देखें',
+  },
+  {
+    client: 'Sample client C',
+    clientHi: 'नमूना ग्राहक C',
+    work: 'Close pack',
+    workHi: 'क्लोज़ पैक',
+    owner: 'S. Rao',
+    status: 'Awaiting CA',
+    statusHi: 'CA स्वीकृति शेष',
+    Icon: FileCheck2,
+    title: 'The evidence is ready for CA review.',
+    titleHi: 'साक्ष्य CA समीक्षा के लिए तैयार हैं।',
+    text: 'Open the close pack with the source rows and recorded decisions. The CA signs the version they reviewed.',
+    textHi: 'मूल प्रविष्टियों और दर्ज निर्णयों के साथ क्लोज़ पैक खोलें। CA समीक्षित संस्करण पर ही हस्ताक्षर करते हैं।',
+    draftLabel: 'Synthetic close-pack summary (Hindi)',
+    draftLabelHi: 'सिंथेटिक क्लोज़-पैक सारांश',
+    draft: 'सभी साक्ष्य संलग्न हैं। अंतिम हस्ताक्षर केवल CA द्वारा समीक्षा के बाद ही मान्य होगा।',
+    href: '/docs/reports-close-packs',
+    label: 'See how sign-off works',
+    labelHi: 'हस्ताक्षर प्रक्रिया देखें',
+  },
 ];
-const retiredFragments = new Set(['#workflow', '#product', '#capabilities', '#guide']);
-const ledgerPoses = [0, .1, .34, .66, 1];
 
-function Filament({ main }) {
-  const svg = useRef(null);
-  const track = useRef(null);
-  const progress = useRef(null);
-  const branches = useRef(null);
-
+function ParticleField() {
+  const canvas = useRef(null);
   useEffect(() => {
-    const page = main.current;
-    const update = () => {
-      const bounds = page.getBoundingClientRect();
-      if (!bounds.width || !bounds.height) return;
-      const points = [...page.querySelectorAll('[data-filament]')].map(element => {
-        const box = element.getBoundingClientRect();
-        return [Math.round(box.x - bounds.x), Math.round(box.y - bounds.y)];
-      });
-      const curve = points.reduce((path, [x, y], index) => {
-        if (index === 0) return 'M ' + x + ' ' + y;
-        const [previousX, previousY] = points[index - 1];
-        const bend = (y - previousY) * .50;
-        return path + ' C ' + previousX + ' ' + (previousY + bend) + ' ' + x + ' ' + (y - bend) + ' ' + x + ' ' + y;
-      }, '');
-      svg.current.setAttribute('viewBox', '0 0 ' + bounds.width + ' ' + bounds.height);
-      track.current.setAttribute('d', curve);
-      progress.current.setAttribute('d', curve);
-      branches.current.setAttribute('d', [2, 4, 6].map(index => {
-        const [x, y] = points[index];
-        const end = x + Math.min(96, bounds.width * .13);
-        return 'M ' + x + ' ' + y + ' Q ' + x + ' ' + (y + 26) + ' ' + end + ' ' + (y + 54);
-      }).join(' '));
+    const field = canvas.current;
+    const ctx = field.getContext('2d');
+    if (!ctx) return;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    function draw(pointer = 0) {
+      const { clientWidth: width, clientHeight: height } = field;
+      if (!width || !height || motion.matches) return;
+      const ratio = Math.min(devicePixelRatio, 2);
+      field.width = Math.round(width * ratio);
+      field.height = Math.round(height * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const mobile = width < 640;
+      for (const side of [-1, 1]) {
+        for (let row = 0; row < 21; row++) {
+          for (let col = 0; col < 70; col++) {
+            const t = col / 69;
+            const wave = Math.sin(t * 5.7 + row * .09 + side * .5 + pointer);
+            const depth = Math.cos(t * 5.7 + row * .09);
+            const x = mobile ? width * t : width * (side < 0 ? t * .33 : 1 - t * .33);
+            const y = mobile
+              ? height * ((side < 0 ? .08 : .91) + .065 * wave + (row - 10) * .005)
+              : height * (.47 + .26 * wave + (row - 10) * .017);
+            ctx.fillStyle = (row + col) % 5 === 0 ? '#6d4aff' : '#3559df';
+            ctx.globalAlpha = (mobile ? .62 : Math.min(1, (1 - t) * 1.35)) * (.25 + depth * .14);
+            ctx.fillRect(x, y, 1.4 + depth * .45, 1.9 + depth * .75);
+          }
+        }
+      }
+    }
+    function queue(pointer = 0) {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => draw(pointer));
+    }
+    const resize = new ResizeObserver(() => queue());
+    resize.observe(field);
+    const hero = field.parentElement;
+    function move(event) {
+      if (event.pointerType === 'mouse' && !motion.matches) queue(event.clientX / window.innerWidth - .5);
+    }
+    function reset() { queue(); }
+    hero.addEventListener('pointermove', move);
+    hero.addEventListener('pointerleave', reset);
+    motion.addEventListener('change', reset);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      hero.removeEventListener('pointermove', move);
+      hero.removeEventListener('pointerleave', reset);
+      motion.removeEventListener('change', reset);
     };
-    const observer = new ResizeObserver(update);
-    observer.observe(page);
-    update();
-    return () => observer.disconnect();
-  }, [main]);
-
-  return <svg className="landing-filament" ref={svg} aria-hidden="true">
-    <path ref={track} className="landing-filament-track" />
-    <path ref={branches} className="landing-filament-branches" />
-    <path ref={progress} className="landing-filament-live" pathLength="1" />
-  </svg>;
+  }, []);
+  return <canvas className="office-particles" ref={canvas} aria-hidden="true" />;
 }
 
-function Story({ story, motion }) {
+function CloseBoard() {
+  const [selected, setSelected] = useState(0);
+  const [lang, setLang] = useState('en');
+  const isHindi = lang === 'hi';
+
   return (
-    <div className="landing-wrap landing-story" ref={story} data-phase="0">
-      <div className="landing-story-copy">
-        <section className="landing-hero" aria-labelledby="hero-title">
-          <i className="landing-anchor landing-anchor-hero" data-filament aria-hidden="true" />
-          <p className="landing-kicker"><span /> {brand.category}</p>
-          <h1 id="hero-title">
-            <span className="landing-mask"><span data-enter>Where complexity</span></span>
-            <span className="landing-mask"><em data-enter>becomes clarity.</em></span>
-          </h1>
-          <p className="landing-hero-description" data-hero-support>{brand.description}</p>
-          <div className="landing-hero-actions" data-hero-support>
-            <LaunchLink />
-            <a className="landing-text-link" href="/workflow">Explore the workflow <ArrowRight size={15} aria-hidden="true" /></a>
+    <section className="office-board" id="office" aria-labelledby="office-board-title">
+      <header className="office-board-header">
+        <div className="office-board-title-group">
+          <h2 id="office-board-title"><PanelsTopLeft size={21} aria-hidden="true" /> Firm Close Board</h2>
+          <p lang={isHindi ? 'hi' : undefined}>{isHindi ? 'मार्च 2026 · सिंथेटिक उदाहरण' : 'March 2026 · Synthetic example'}</p>
+        </div>
+        <div className="office-lang-switch" role="group" aria-label="Workspace preview language">
+          <button type="button" aria-pressed={lang === 'en'} onClick={() => setLang('en')}>EN</button>
+          <button type="button" lang="hi" aria-pressed={lang === 'hi'} onClick={() => setLang('hi')}>हिन्दी</button>
+        </div>
+      </header>
+      <div className="office-work" lang={isHindi ? 'hi' : undefined}>
+        <div className="office-list" role="group" aria-label="Sample client periods">
+          <div className="office-row office-columns" aria-hidden="true">
+            <span>{isHindi ? 'ग्राहक' : 'Client'}</span>
+            <span>{isHindi ? 'कार्य' : 'Work'}</span>
+            <span>{isHindi ? 'समीक्षक' : 'Owner'}</span>
+            <span>{isHindi ? 'स्थिति' : 'Status'}</span>
           </div>
-        </section>
-        <section id="workflow" className="landing-chapters" aria-labelledby="workflow-title">
-          <div className="landing-chapter-intro" data-reveal>
-            <h2 id="workflow-title">Two records.<br /><em>One review.</em></h2>
-          </div>
-          {chapters.map(({ title, line, text, Icon }, index) => (
-            <article className="landing-chapter" data-chapter={index} key={title}>
-              <i className="landing-anchor" data-filament aria-hidden="true" />
-              <div className="landing-chapter-copy" data-reveal>
-                <p className="landing-kicker"><Icon size={16} aria-hidden="true" /> {title}</p>
-                <h3>{line}</h3>
-                <p>{text}</p>
-                {index === chapters.length - 1 &&
-                  <a className="landing-text-link" href="/workflow">See the full workflow <ArrowRight size={16} aria-hidden="true" /></a>}
+          {preview.map(({ client, clientHi, work, workHi, owner, status, statusHi, Icon }, index) => (
+            <button type="button" className="office-row" key={client} aria-pressed={selected === index}
+              aria-controls={'office-detail-' + index} onClick={() => setSelected(index)}>
+              <strong><Icon size={17} aria-hidden="true" />{isHindi ? clientHi : client}</strong>
+              <span>{isHindi ? workHi : work}</span>
+              <span className="office-owner">{owner}</span>
+              <span className={'office-state office-state-' + index}>{isHindi ? statusHi : status}</span>
+              <ChevronRight size={15} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+        <div className="office-details" aria-live="polite">
+          {preview.map((item, index) => (
+            <article key={item.client} id={'office-detail-' + index} hidden={selected !== index}>
+              <p className="office-label">
+                {isHindi ? `${item.clientHi} / ${item.workHi}` : `${item.client} / ${item.work}`}
+              </p>
+              <h3>{isHindi ? item.titleHi : item.title}</h3>
+              <p>{isHindi ? item.textHi : item.text}</p>
+              <div className="office-draft-sample" lang="hi">
+                <span>{isHindi ? item.draftLabelHi : item.draftLabel}</span>
+                {item.draft}
               </div>
+              <a className="office-link" href={item.href}>
+                {isHindi ? item.labelHi : item.label} <ArrowRight size={17} aria-hidden="true" />
+              </a>
             </article>
           ))}
-        </section>
-      </div>
-      <LedgerVisual motion={motion} chapters={chapters} />
-    </div>
-  );
-}
-
-function WorkspacePreviews() {
-  return <section id="product" className="landing-section landing-product landing-route-previews" aria-labelledby="product-title">
-    <i className="landing-anchor" data-filament aria-hidden="true" />
-    <div className="landing-wrap">
-      <div className="landing-section-heading" data-reveal>
-        <h2 id="product-title">From exception<br /><em>to evidence.</em></h2>
-      </div>
-      <div className="landing-route-grid">
-        <figure className="landing-workspace-preview">
-          <img src="/landing/product-ledger.webp" width="1280" height="860" loading="lazy"
-            alt="FinAgent GST Reconciliation Ledger showing invoice rows, mismatches and ITC at risk" />
-          <figcaption>GST Reconciliation Ledger with synthetic demo records</figcaption>
-        </figure>
-        <div className="landing-route-links">
-          <article>
-            <h3>Reconciliation workspace</h3>
-            <p>See where the team compares records, follows invoice exceptions and tracks period close.</p>
-            <a className="landing-text-link" href="/product">Explore the product <ArrowRight size={16} aria-hidden="true" /></a>
-          </article>
-          <article id="capabilities">
-            <i className="landing-anchor" data-filament aria-hidden="true" />
-            <h3>Agent-assisted investigation</h3>
-            <p>Follow the checks an agent can run, the evidence it records and the decisions a CA approves.</p>
-            <a className="landing-text-link" href="/agents">Explore the agents <ArrowRight size={16} aria-hidden="true" /></a>
-          </article>
         </div>
-      </div>
-    </div>
-  </section>;
-}
-
-function GettingStarted() {
-  return (
-    <section id="guide" className="landing-section landing-guide" aria-labelledby="guide-title">
-      <i className="landing-anchor landing-anchor-guide-entry" data-filament aria-hidden="true" />
-      <i className="landing-anchor landing-anchor-guide-end" data-filament aria-hidden="true" />
-      <div className="landing-wrap landing-closing" data-reveal>
-        <h2 id="guide-title">Bring the evidence<br /><em>into focus.</em></h2>
-        <p>Review a seeded period, follow an exception, or open the Firm Close Board. Use only synthetic records in the public demo.</p>
-        <LaunchLink />
-        <a className="landing-text-link" href="/guide">Read the getting-started guide <ArrowRight size={15} aria-hidden="true" /></a>
       </div>
     </section>
   );
 }
 
 export default function LandingPage({ hash }) {
-  const root = useRef(null);
-  const main = useRef(null);
-  const story = useRef(null);
-  const motion = useRef({ progress: 0, pointerX: 0, pointerY: 0, redraw: null });
-
   useLayoutEffect(() => {
-    if (retiredFragments.has(hash)) {
-      window.history.replaceState(window.history.state, '', '/' + window.location.search);
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    }
+    if (!hash || hash === '#top') return;
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView({ behavior: 'instant', block: 'start' });
   }, [hash]);
 
-  useEffect(() => {
-    gsap.registerPlugin(ScrollTrigger);
-    const media = gsap.matchMedia(root.current);
-    media.add('(prefers-reduced-motion: no-preference)', () => {
-      const model = motion.current;
-      const beats = gsap.utils.toArray('[data-chapter]');
-      if (window.scrollY < 40) {
-        gsap.timeline({ defaults: { ease: 'power3.out' } })
-          .from('[data-enter]', { yPercent: 94, opacity: .08, duration: .82, stagger: .16, clearProps: 'transform,opacity' })
-          .from('[data-hero-support]', { y: 16, opacity: .15, duration: .58, stagger: .1, clearProps: 'transform,opacity' }, .43);
-      }
-      let stops = [];
-      function syncLedger(trigger) {
-        if (!stops.length) return;
-        const scroll = gsap.utils.clamp(trigger.start, trigger.end, trigger.scroll());
-        const next = stops.findIndex((stop, index) => index > 0 && scroll <= stop);
-        model.progress = next < 0 ? 1 : gsap.utils.interpolate(ledgerPoses[next - 1], ledgerPoses[next],
-          (scroll - stops[next - 1]) / Math.max(1, stops[next] - stops[next - 1]));
-        const phase = model.progress < .18 ? 0 : model.progress < .47 ? 1 : model.progress < .79 ? 2 : 3;
-        if (story.current) story.current.dataset.phase = String(phase);
-        model.redraw?.();
-      }
-      ScrollTrigger.create({
-        trigger: story.current, start: 0, endTrigger: beats.at(-1), end: 'center 52%',
-        onRefresh(trigger) {
-          stops = [trigger.start, ...beats.slice(0, -1).map(beat => {
-            const box = beat.getBoundingClientRect();
-            return box.top + trigger.scroll() + box.height / 2 - window.innerHeight * .52;
-          }), trigger.end];
-          syncLedger(trigger);
-        },
-        onUpdate: syncLedger,
-      });
-      gsap.fromTo('.landing-filament-live', { strokeDashoffset: 1 }, {
-        strokeDashoffset: 0, ease: 'none',
-        scrollTrigger: { trigger: main.current, start: 'top bottom', end: 'bottom 65%', scrub: .38 },
-      });
-      gsap.utils.toArray('[data-reveal]').forEach(element => {
-        const heading = element.querySelector('h2, h3');
-        if (!heading) return;
-        const italic = heading.querySelector('em');
-        const reveal = gsap.timeline({
-          scrollTrigger: { trigger: element, start: 'top 87%', once: true },
-          defaults: { ease: 'power2.out', immediateRender: false, clearProps: 'transform,opacity' },
-        });
-        reveal.from(heading, { y: 30, opacity: .2, duration: .58 });
-        if (italic) reveal.from(italic, { y: 14, opacity: .32, duration: .45 }, .14);
-      });
-      gsap.to(main.current, {
-        '--ambient-shift': '7%', '--branch-phase': -22, ease: 'none',
-        scrollTrigger: { trigger: main.current, start: 'top top', end: 'bottom 65%', scrub: 1.15 },
-      });
-      return () => {
-        model.progress = 0;
-        if (story.current) story.current.dataset.phase = '0';
-        model.redraw?.();
-      };
-    });
-    return () => media.revert();
-  }, []);
-
   return (
-    <div className="landing" id="top" ref={root}>
-      <ChampagneTrail />
+    <div className="office-landing" id="top">
       <a className="df-skip-link" href="#landing-main">Skip to content</a>
       <PublicNav current="home" />
-      <main id="landing-main" ref={main} tabIndex={-1}>
-        <Filament main={main} />
-        <Story story={story} motion={motion} />
-        <WorkspacePreviews />
-        <GettingStarted />
+      <main id="landing-main" tabIndex={-1}>
+        <section className="office-hero" id="overview">
+          <ParticleField />
+          <p className="office-hero-kicker"><span aria-hidden="true" /> Prototype on synthetic data</p>
+          <h1>Client work, from<br />intake to sign-off.</h1>
+          <p>One workspace for CA firms to collect documents, review GST exceptions and see what’s holding up each client’s monthly close.</p>
+          <div className="office-actions">
+            <a className="office-button" href="#office">Explore the firm <ArrowDown size={17} aria-hidden="true" /></a>
+            <LaunchLink />
+          </div>
+        </section>
+        <div id="workflow" className="office-anchor-section">
+          <CloseBoard />
+        </div>
+        <div id="product" className="office-anchor-section">
+          <section className="office-spread" id="investigation">
+            <div>
+              <p className="office-label">For associates</p>
+              <h2>Which invoices need a closer look?</h2>
+              <p>Compare the purchase register with GSTR-2B. Open an exception to see the source rows, investigation steps and proposed supplier message.</p>
+              <a className="office-link" href="/agents">Inspect an investigation <ArrowRight size={17} aria-hidden="true" /></a>
+            </div>
+            <div className="office-shot">
+              <img src="/landing/product-invoice.webp" width="1280" height="860" loading="lazy"
+                alt="Synthetic invoice case showing a difference between the two tax records" />
+            </div>
+          </section>
+        </div>
+        <div id="capabilities" className="office-anchor-section">
+          <section className="office-spread office-review" id="review">
+            <div>
+              <p className="office-label">For CA reviewers</p>
+              <h2>What changed since the last review?</h2>
+              <p>A CA approves every supplier email and reminder before either can be queued. When fresh evidence arrives, review the updated close pack before signing.</p>
+              <a className="office-link" href="/docs/reports-close-packs">Explore close packs <ArrowRight size={17} aria-hidden="true" /></a>
+            </div>
+            <div className="office-shot">
+              <img src="/landing/product-close-board.webp" width="1280" height="860" loading="lazy"
+                alt="Synthetic Firm Close Board showing coverage and outstanding work by period" />
+            </div>
+          </section>
+        </div>
+        <div id="guide" className="office-anchor-section">
+          <section className="office-ending" id="start">
+            <h2>Follow a case from start to finish.</h2>
+            <p>Use synthetic records to explore client intake, supplier follow-up and CA sign-off.</p>
+            <div className="office-actions">
+              <LaunchLink />
+              <a className="office-link" href="/guide">Read the demo guide <ArrowRight size={17} aria-hidden="true" /></a>
+            </div>
+          </section>
+        </div>
       </main>
       <PublicFooter current="home" />
     </div>

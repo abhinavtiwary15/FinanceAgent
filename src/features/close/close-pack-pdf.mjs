@@ -1,4 +1,4 @@
-import { createSectionPdf, renderPdf } from '../reports/reports.mjs';
+import { renderPdf } from '../reports/reports.mjs';
 import { brand } from '../../shared/brand.mjs';
 import { formatPaise, taxHeads } from './gstr3b-check.mjs';
 
@@ -68,7 +68,7 @@ export function closePackSections(pack) {
           message_kind === 'first' ? 'first email' : readable(message_kind || event.kind),
           ...[state, action, reason].filter(Boolean).map(readable)].join(' | ');
         const stepLines = Array.isArray(steps) ? steps.map(entry =>
-          `  Step ${entry.step} | ${readable(entry.tool)} | ${entry.source || ''} | ${display(entry.summary)}`) : [];
+          `  Step ${entry.step} | ${readable(entry.tool)} | ${entry.source || ''}${entry.fallback_reason ? ` (${readable(entry.fallback_reason)})` : ''} | ${display(entry.summary)}`) : [];
         return [headline, ...(reference ? [fields('Firm mailbox reference', reference)] : []), ...stepLines];
       }),
     ])],
@@ -102,9 +102,144 @@ export function createClosePackPdf(PDFDocument, font, record) {
   if (qualification) cover.push(fields('Coverage qualification', qualification.description));
   if (record.carry_period) cover.push(fields('Carry-forward period', record.carry_period));
   if (record.disposition) cover.push(fields('CA disposition', record.disposition));
-  return createSectionPdf(PDFDocument, font, { title: qualification ? 'Qualified close working paper' : 'Signed close working paper', cover, flowRecords: true,
-    footer: `${brand.name} | ${display(assignment.client_gstin)} | ${display(assignment.filing_period)} | Version ${record.version}`,
-    sections: closePackSections(record.payload), emptyText: 'No items in this section.' });
+
+  const title = qualification ? 'Qualified close working paper' : 'Signed close working paper';
+  const footer = `${brand.name} | ${display(assignment.client_gstin)} | ${display(assignment.filing_period)} | Version ${record.version}`;
+  const sections = closePackSections(record.payload);
+  const left = 40;
+  const pageWidth = 515;
+  const doc = new PDFDocument({ size: 'A4', margin: left, autoFirstPage: false, font,
+    bufferPages: true, info: { Title: title } });
+  doc.addPage();
+
+  function write(text, x, options) {
+    const devanagari = /\p{Script=Devanagari}/u.test(text);
+    if (devanagari) doc.markContent('Span', { actual: text });
+    if (x !== undefined) doc.text(text, x, doc.y, options);
+    else doc.text(text, options);
+    if (devanagari) doc.endMarkedContent();
+  }
+
+  function rule(y, color = '#D5CFC2', width = 0.75) {
+    doc.save().lineWidth(width).strokeColor(color).moveTo(left, y).lineTo(left + pageWidth, y).stroke().restore();
+  }
+
+  doc.fillColor('#1B1811').fontSize(18).text(brand.name, left);
+  doc.fontSize(14).text(title, left);
+  doc.moveDown(0.35);
+  rule(doc.y, '#1B1811', 1);
+  doc.moveDown(0.5);
+
+  const bottomLimit = 785;
+  const coverWidth = pageWidth - 20;
+  doc.fontSize(8.5);
+  const maxCoverTextHeight = 600;
+  const coverLines = [];
+  for (const raw of cover) {
+    for (const part of String(raw).split(/\r?\n/)) {
+      const line = part === '' ? ' ' : part;
+      if (doc.heightOfString(line, { width: coverWidth }) <= maxCoverTextHeight) {
+        coverLines.push(line);
+        continue;
+      }
+      // Split an oversized single line so every chunk fits within one page.
+      let remaining = line;
+      while (remaining.length > 0) {
+        let low = 1;
+        let high = remaining.length;
+        let best = 1;
+        while (low <= high) {
+          const mid = Math.floor((low + high) / 2);
+          if (doc.heightOfString(remaining.slice(0, mid), { width: coverWidth }) <= maxCoverTextHeight) {
+            best = mid;
+            low = mid + 1;
+          } else {
+            high = mid - 1;
+          }
+        }
+        let splitAt = best;
+        if (best < remaining.length) {
+          const spaceAt = remaining.lastIndexOf(' ', best);
+          if (spaceAt > 0) splitAt = spaceAt;
+        }
+        coverLines.push(remaining.slice(0, splitAt).trimEnd() || remaining.slice(0, splitAt));
+        remaining = remaining.slice(splitAt).trimStart();
+      }
+    }
+  }
+
+  let coverIdx = 0;
+  while (coverIdx < coverLines.length) {
+    if (coverIdx > 0) {
+      doc.addPage();
+      doc.fillColor('#514F47').fontSize(11).text(title + ' (continued)', left);
+      rule(doc.y + 2, '#D5CFC2', 0.5);
+      doc.moveDown(0.5);
+    }
+    const coverTop = doc.y;
+    const avail = Math.max(40, bottomLimit - coverTop - 14);
+    doc.fontSize(8.5);
+    let usedHeight = 0;
+    const batch = [];
+    while (coverIdx < coverLines.length) {
+      const line = coverLines[coverIdx];
+      const h = doc.heightOfString(line, { width: coverWidth });
+      if (batch.length > 0 && usedHeight + h > avail) break;
+      batch.push(line);
+      usedHeight += h;
+      coverIdx++;
+    }
+    const coverHeight = usedHeight + 14;
+    doc.save().fillColor('#F7F5F0').strokeColor('#D5CFC2').lineWidth(0.75)
+      .rect(left, coverTop, pageWidth, coverHeight).fillAndStroke().restore();
+    doc.save().fillColor('#1B1811').rect(left, coverTop, 3, coverHeight).fill().restore();
+    doc.y = coverTop + 7;
+    doc.fillColor('#3F3C34').fontSize(8.5);
+    batch.forEach(line => write(line, left + 12, { width: coverWidth }));
+    doc.y = coverTop + coverHeight + 14;
+  }
+
+  for (const [heading, records] of sections) {
+    if (doc.y > 700) doc.addPage();
+    doc.fillColor('#1B1811').fontSize(13).text(heading, left);
+    rule(doc.y + 2, '#C8C2B4', 0.75);
+    doc.moveDown(0.55);
+    if (!records.length) {
+      doc.fillColor('#514F47').fontSize(8.5).text('No items in this section.', left + 12, doc.y, { width: pageWidth - 12 });
+      doc.moveDown(0.5);
+    }
+    for (const lines of records) {
+      lines.forEach((line, index) => {
+        const isHeadline = index === 0;
+        const isStep = !isHeadline && line.startsWith('  Step ');
+        const x = isHeadline ? left : isStep ? left + 22 : left + 12;
+        const width = pageWidth - (x - left);
+        const fontSize = isHeadline ? 9.5 : 8.5;
+        const color = isHeadline ? '#1B1811' : isStep ? '#514F47' : '#3F3C34';
+        doc.fontSize(fontSize);
+        if (doc.y + doc.heightOfString(line, { width }) > 785) {
+          doc.addPage();
+          doc.fillColor('#514F47').fontSize(11).text(heading + ' (continued)', left);
+          rule(doc.y + 2, '#D5CFC2', 0.5);
+          doc.moveDown(0.5);
+          doc.fontSize(fontSize);
+        }
+        doc.fillColor(color);
+        write(line, x, { width });
+      });
+      doc.moveDown(0.45);
+    }
+    doc.moveDown(0.6);
+  }
+
+  const { start, count } = doc.bufferedPageRange();
+  for (let index = start; index < start + count; index++) {
+    doc.switchToPage(index);
+    rule(doc.page.height - 40, '#D5CFC2', 0.5);
+    doc.fontSize(8).fillColor('#514F47').text(`${footer} | Page ${index + 1} of ${count}`,
+      left, doc.page.height - 30, { lineBreak: false });
+  }
+  return doc;
 }
 
 export async function renderSignedClosePack(record, signal) {

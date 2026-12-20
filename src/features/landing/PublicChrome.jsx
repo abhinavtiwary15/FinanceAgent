@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Menu, X } from 'lucide-react';
 import { brand } from '../../shared/brand.mjs';
 import { documentationPath, publicRoutes } from '../../shared/routes.mjs';
-import BrandMark from '../../shared/BrandMark.jsx';
 import ThemeButton from '../../shared/ThemeButton.jsx';
 import './landing.css';
 import './public-chrome.css';
@@ -27,10 +26,21 @@ const footerGroups = repositoryUrl => [
   ] },
 ];
 
+function PublicBrandMark() {
+  return (
+    <svg className="public-brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#14171F" />
+      <rect x="7" y="9" width="11" height="3" rx="1.5" fill="#FFFFFF" />
+      <rect x="7" y="15" width="8" height="3" rx="1.5" fill="#9DB6FF" />
+      <path d="M17.5 18.5L20.5 21.5L25.5 13.5" stroke="#6D4AFF" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function HomeLink({ current }) {
   return <a className="landing-wordmark" href="/" data-native-navigation aria-label={brand.name + ' home'}
     aria-current={current === 'home' ? 'page' : undefined}>
-    <BrandMark shortName={brand.shortName} />
+    <PublicBrandMark />
     <span>{brand.name}</span>
   </a>;
 }
