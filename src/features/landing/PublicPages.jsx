@@ -218,7 +218,7 @@ export default function PublicPages({ page }) {
     return () => { document.title = brand.browserTitle; };
   }, [page]);
 
-  return <div className="landing public-page">
+  return <div className="landing public-page public-surface">
     <a className="df-skip-link" href="#public-main">Skip to content</a>
     <PublicNav current={page} />
     <PublicUtilities />

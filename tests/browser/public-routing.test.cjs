@@ -483,17 +483,25 @@ test('mobile navigation stays public and the landing workflow and motion are usa
     const url = new URL(request.url);
     if (url.origin === origin && url.pathname.startsWith('/api/')) mobileApiRequests.push({ loaderId, path: url.pathname });
   });
-  await page.setViewport({ width: 390, height: 844 });
-  await visit('/');
-  await heading(landingHeading);
+  for (const width of [768, 390]) {
+    await page.setViewport({ width, height: 844 });
+    await visit('/');
+    await heading(landingHeading);
+    const menu = await page.waitForSelector('button[aria-controls="landing-navigation"]', { visible: true });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#landing-navigation[data-open="true"]', { visible: true });
+    await page.keyboard.press('Tab');
+    const firstMenuLink = await page.evaluate(() => ({
+      inNav: Boolean(document.activeElement?.closest('#landing-navigation')),
+      href: document.activeElement?.getAttribute('href'),
+    }));
+    assert.deepEqual(firstMenuLink, { inNav: true, href: '/workflow' }, 'Tab after opening menu focuses first nav link at ' + width + 'px');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.activeElement.getAttribute('aria-controls') === 'landing-navigation' &&
+      document.activeElement.getAttribute('aria-expanded') === 'false');
+  }
   const { frameTree } = await mobileNetwork.send('Page.getFrameTree');
-  const menu = await page.waitForSelector('button[aria-controls="landing-navigation"]', { visible: true });
-  await menu.focus();
-  await page.keyboard.press('Enter');
-  await page.waitForSelector('#landing-navigation[data-open="true"]', { visible: true });
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => document.activeElement.getAttribute('aria-controls') === 'landing-navigation' &&
-    document.activeElement.getAttribute('aria-expanded') === 'false');
   await page.keyboard.press('Enter');
   await page.waitForSelector('#landing-navigation[data-open="true"]', { visible: true });
   await page.click('#landing-navigation a[href="/workflow"]');
@@ -571,6 +579,9 @@ test('mobile navigation stays public and the landing workflow and motion are usa
 
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.office-particles')).display === 'none');
+  const underlineDuration = await page.$eval('.public-header .landing-nav-links a',
+    link => getComputedStyle(link, '::after').transitionDuration);
+  assert.equal(underlineDuration, '0s', 'nav underline pseudo-element transition is 0s under reduced motion');
   assert.equal(await page.$eval('#office-detail-2', node => node.hidden), false);
   t.diagnostic('Particle field responds to mouse and respects touch and reduced motion. All three client stages and Hindi preview open by keyboard.');
 
@@ -584,4 +595,105 @@ test('mobile navigation stays public and the landing workflow and motion are usa
   assert.equal(page.url(), origin + '/');
   assert.equal(await page.evaluate(() => window.scrollY), 0);
   await page.waitForSelector('#office button[aria-pressed="true"]', { visible: true });
+});
+
+test('public and documentation routes share light/dark theme parity, Manrope type, zero 390px overflow, and docs search/anchors', { timeout: 60000, skip: chromeSkip }, async t => {
+  const app = express();
+  app.use(express.static(resolve('dist')));
+  app.get(['/workflow', '/product', '/agents', '/guide'], (_, res) => res.sendFile('index.html', { root: resolve('dist') }));
+  app.get(/^\/docs(?:\/[^/]+)?$/, (_, res) => res.sendFile('index.html', { root: resolve('dist') }));
+  const { browser, origin } = await openSite(t, app);
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.setRequestInterception(true);
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin === origin) return request.continue();
+    if (url.hostname === 'fonts.googleapis.com') {
+      return request.respond({ status: 200, contentType: 'text/css', body: '' });
+    }
+    return request.abort();
+  });
+
+  const { guides } = await import('../../src/features/docs/guides.mjs');
+  const publicPaths = ['/', '/workflow', '/product', '/agents', '/guide', '/docs', '/docs/complete', ...guides.map(guide => '/docs/' + guide.id)];
+  const readSurfaceState = () => page.evaluate(() => {
+    const header = document.querySelector('.public-header');
+    const utilities = document.querySelector('.public-utilities');
+    const surface = document.querySelector('.public-surface');
+    const footer = document.querySelector('.public-footer');
+    const h1 = document.querySelector('main h1');
+    const h2 = document.querySelector('main h2');
+    return {
+      theme: document.documentElement.dataset.theme || 'light',
+      headerBg: getComputedStyle(header).backgroundColor,
+      surfaceBg: getComputedStyle(surface).backgroundColor,
+      utilitiesBg: utilities ? getComputedStyle(utilities).backgroundColor : null,
+      footerBg: getComputedStyle(footer).backgroundColor,
+      h1Color: getComputedStyle(h1).color,
+      h1Font: getComputedStyle(h1).fontFamily,
+      h2Font: h2 ? getComputedStyle(h2).fontFamily : null,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  });
+
+  for (const route of publicPaths) {
+    await page.setViewport({ width: 1280, height: 900 });
+    await page.goto(origin + route, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => localStorage.setItem('decisionforge_theme', 'light'));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.public-surface main h1');
+
+    const light = await readSurfaceState();
+    assert.equal(light.theme, 'light', route + ' light theme attribute');
+    assert.equal(light.headerBg, 'rgb(255, 255, 255)', route + ' light header background');
+    assert.equal(light.surfaceBg, 'rgb(255, 255, 255)', route + ' light body background');
+    assert.equal(light.footerBg, 'rgb(245, 247, 252)', route + ' light footer background');
+    if (light.utilitiesBg !== null) {
+      assert.equal(light.utilitiesBg, 'rgb(245, 247, 252)', route + ' light utilities background');
+    }
+    assert.equal(light.h1Color, 'rgb(20, 23, 31)', route + ' light h1 ink');
+    assert.match(light.h1Font, /Manrope/i, route + ' uses Manrope for h1');
+    assert.doesNotMatch(light.h1Font, /Cormorant/i, route + ' does not use serif for h1');
+    if (light.h2Font) {
+      assert.doesNotMatch(light.h2Font, /Cormorant/i, route + ' does not use serif for h2');
+    }
+
+    await page.setViewport({ width: 390, height: 844 });
+    assert.equal((await readSurfaceState()).overflow, false, route + ' has zero horizontal overflow at 390px in light theme');
+
+    const toggleSelector = route === '/' ? '.public-header .landing-nav-actions .df-icon-button' : '.public-utilities button';
+    await page.click(toggleSelector);
+    await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+    assert.equal(await page.evaluate(() => localStorage.getItem('decisionforge_theme')), 'dark', route + ' persists dark theme');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.public-surface main h1');
+
+    const darkMobile = await readSurfaceState();
+    assert.equal(darkMobile.theme, 'dark', route + ' persists dark theme after reload');
+    assert.equal(darkMobile.overflow, false, route + ' has zero horizontal overflow at 390px in dark theme');
+    assert.equal(darkMobile.headerBg, 'rgb(20, 24, 36)', route + ' dark header background');
+    assert.equal(darkMobile.surfaceBg, 'rgb(20, 24, 36)', route + ' dark body background');
+    assert.equal(darkMobile.footerBg, 'rgb(27, 33, 49)', route + ' dark footer background');
+    if (darkMobile.utilitiesBg !== null) {
+      assert.equal(darkMobile.utilitiesBg, 'rgb(27, 33, 49)', route + ' dark utilities background');
+    }
+    assert.equal(darkMobile.h1Color, 'rgb(244, 246, 252)', route + ' dark h1 ink');
+  }
+
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(origin + '/docs', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#docs-search');
+  await page.type('#docs-search', 'evidence provenance');
+  await page.waitForSelector('.docs-search-results ul a');
+  const searchHref = await page.$eval('.docs-search-results ul a', link => link.getAttribute('href'));
+  assert.equal(searchHref, '/docs/agent-investigation#trace-and-provenance');
+  await page.click('.docs-search-results ul a');
+  await waitForHeading(page, 'Agent Investigation');
+  await page.waitForFunction(() => document.activeElement?.id === 'trace-and-provenance');
+
+  await page.goto(origin + '/docs/complete', { waitUntil: 'domcontentloaded' });
+  await waitForHeading(page, 'Complete Documentation');
+  await page.click('.docs-toc a[href="#reports-close-packs"]');
+  await page.waitForFunction(() => document.activeElement?.id === 'reports-close-packs');
 });

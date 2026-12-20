@@ -92,7 +92,10 @@ function ParticleField() {
             const y = mobile
               ? height * ((side < 0 ? .08 : .91) + .065 * wave + (row - 10) * .005)
               : height * (.47 + .26 * wave + (row - 10) * .017);
-            ctx.fillStyle = (row + col) % 5 === 0 ? '#6d4aff' : '#3559df';
+            const isDark = document.documentElement.dataset.theme === 'dark';
+            ctx.fillStyle = (row + col) % 5 === 0
+              ? (isDark ? '#b69eff' : '#6d4aff')
+              : (isDark ? '#9db6ff' : '#3559df');
             ctx.globalAlpha = (mobile ? .62 : Math.min(1, (1 - t) * 1.35)) * (.25 + depth * .14);
             ctx.fillRect(x, y, 1.4 + depth * .45, 1.9 + depth * .75);
           }
@@ -113,12 +116,14 @@ function ParticleField() {
     hero.addEventListener('pointermove', move);
     hero.addEventListener('pointerleave', reset);
     motion.addEventListener('change', reset);
+    window.addEventListener('decisionforge:theme', reset);
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
       hero.removeEventListener('pointermove', move);
       hero.removeEventListener('pointerleave', reset);
       motion.removeEventListener('change', reset);
+      window.removeEventListener('decisionforge:theme', reset);
     };
   }, []);
   return <canvas className="office-particles" ref={canvas} aria-hidden="true" />;
@@ -191,7 +196,7 @@ export default function LandingPage({ hash }) {
   }, [hash]);
 
   return (
-    <div className="office-landing" id="top">
+    <div className="office-landing public-surface" id="top">
       <a className="df-skip-link" href="#landing-main">Skip to content</a>
       <PublicNav current="home" />
       <main id="landing-main" tabIndex={-1}>

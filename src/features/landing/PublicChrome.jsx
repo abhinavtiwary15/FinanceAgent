@@ -3,7 +3,6 @@ import { ArrowLeft, Menu, X } from 'lucide-react';
 import { brand } from '../../shared/brand.mjs';
 import { documentationPath, publicRoutes } from '../../shared/routes.mjs';
 import ThemeButton from '../../shared/ThemeButton.jsx';
-import './landing.css';
 import './public-chrome.css';
 
 const navigation = [...publicRoutes, { id: 'docs', label: 'Documentation', path: documentationPath() }];
@@ -77,16 +76,19 @@ export function PublicNav({ current }) {
   }}>
     <div className="landing-wrap landing-nav">
       <HomeLink current={current} />
-      <nav id="landing-navigation" aria-label="Public navigation" className="landing-nav-links" data-open={open}>
-        {navigation.map(route => <a key={route.id} href={route.path} onClick={() => setOpen(false)}
-          aria-current={current === route.id ? 'page' : undefined}>{route.label}</a>)}
-      </nav>
-      <LaunchLink className="landing-nav-launch" />
       <button type="button" ref={trigger} className="df-icon-button landing-menu"
         aria-controls="landing-navigation" aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'}
         onClick={() => setOpen(value => !value)}>
         {open ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
       </button>
+      <nav id="landing-navigation" aria-label="Public navigation" className="landing-nav-links" data-open={open}>
+        {navigation.map(route => <a key={route.id} href={route.path} onClick={() => setOpen(false)}
+          aria-current={current === route.id ? 'page' : undefined}>{route.label}</a>)}
+      </nav>
+      <div className="landing-nav-actions">
+        {current === 'home' && <ThemeButton />}
+        <LaunchLink className="landing-nav-launch" />
+      </div>
     </div>
   </header>;
 }

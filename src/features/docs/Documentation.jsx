@@ -140,7 +140,7 @@ export default function Documentation({ current, hash }) {
     }
   }, [current, hash]);
 
-  return <div className="df-docs">
+  return <div className="df-docs public-surface">
     <a className="df-skip-link" href="#documentation-content">Skip to documentation</a>
     <PublicNav current="docs" />
     <PublicUtilities />
